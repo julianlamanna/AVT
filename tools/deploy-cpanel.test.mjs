@@ -19,7 +19,7 @@ const initial = new Map([
   [root + '/.well-known/cert', 'cert'], [home + '/public_html/index.html', 'producción'],
 ]);
 
-function hosting({ shared, legacy, fail, symlink, alias } = {}) {
+function hosting({ shared, legacy, fail, symlink, alias, mode } = {}) {
   const disk = new Map(initial);
   const folders = new Set([home]);
   async function request(url, options) {
@@ -32,7 +32,7 @@ function hosting({ shared, legacy, fail, symlink, alias } = {}) {
     }
     assert.equal(url.port, '2083');
     assert.equal(options.headers.Authorization, 'cpanel demo:test');
-    const { dir, file, source, destination, sourcefiles, destfiles } = Object.fromEntries(url.searchParams);
+    const { dir, file, source, destination, sourcefiles, destfiles, op, doubledecode } = Object.fromEntries(url.searchParams);
     const ok = data => Response.json(legacy ? { status: 1, data } : { result: { status: 1, data } });
     switch (url.pathname) {
       case '/execute/DomainInfo/domains_data':
@@ -65,8 +65,15 @@ function hosting({ shared, legacy, fail, symlink, alias } = {}) {
       case '/json-api/cpanel':
       case '/execute/Fileman/move_file': {
         if (legacy && source) return Response.json({ status: 0 });
-        const from = source ?? home + '/' + sourcefiles;
-        const to = destination ?? home + '/' + destfiles;
+        if (!source) {
+          assert.equal(doubledecode, '1');
+          if (mode === 'reject' || (mode === 'rename' && op !== 'rename')) return Response.json({cpanelresult:{data:[{result:0}]}});
+          if (mode === 'relative' && sourcefiles.startsWith('/')) return Response.json({cpanelresult:{data:[{result:0}]}});
+        }
+        const from = posix.resolve(home, source ?? sourcefiles);
+        const target = posix.resolve(home, destination ?? destfiles);
+        const to = source || op === 'rename' ? posix.dirname(target) : target;
+        if (source || op === 'rename') assert.equal(posix.basename(target), posix.basename(from));
         const activate = from.endsWith('/next/index.html') && to === root;
         if (fail === 'rejected' && activate) return Response.json({ status: 0 });
         const matched = [...disk.keys()].filter(path => path === from || path.startsWith(from + '/'));
@@ -79,7 +86,7 @@ function hosting({ shared, legacy, fail, symlink, alias } = {}) {
         }
         if (fail === 'disconnect' && activate) throw new Error('Conexión interrumpida');
         if (source) return ok({});
-        return Response.json({ cpanelresult: { event: { result: 1 }, data: [{ result: 1 }] } });
+        return Response.json({ cpanelresult: { event: { result: 1 }, data: mode === 'no-result' ? [] : [{ result: 1 }] } });
       }
       default: assert.fail('Solicitud inesperada a ' + url.pathname);
     }
@@ -87,9 +94,9 @@ function hosting({ shared, legacy, fail, symlink, alias } = {}) {
   return { disk, request };
 }
 
-for (const legacy of [false, true]) {
-  test('Actualiza solo la demo, mantiene la configuración y respalda la versión anterior con ' + (legacy ? 'API 2' : 'UAPI'), async () => {
-    const { disk, request } = hosting({ legacy });
+for (const mode of ['UAPI', 'API 2', 'rename', 'no-result', 'relative']) {
+  test('Actualiza solo la demo, mantiene la configuración y respalda la versión anterior con ' + mode, async () => {
+    const { disk, request } = hosting({ legacy: mode !== 'UAPI', mode });
     await deploy(files, env, request, () => {});
     assert.deepEqual(disk.get(root + '/index.html'), files.get('index.html'));
     assert.ok(!disk.has(root + '/casos/index.html'));
@@ -99,6 +106,11 @@ for (const legacy of [false, true]) {
     await deploy(files, env, request, () => {});
   });
 }
+test('Si no hay un traslado válido, conserva el sitio anterior', async () => {
+  const { disk, request } = hosting({ legacy: true, mode: 'reject' });
+  await assert.rejects(deploy(files, env, request, () => {}), /preparar el respaldo/);
+  assert.deepEqual(new Map([...disk].filter(([key]) => !key.startsWith(home + '/.avt-'))), initial);
+});
 test('Rechaza una raíz compartida, enlaces simbólicos y otras ramas', async () => {
   for (const params of [{ shared: true }, { alias: true }, { symlink: true }, { otherBranch: true }]) {
     const { disk, request } = hosting(params);

@@ -100,25 +100,61 @@ export async function deploy(files, env, request = fetch, report = console.log) 
   await upload(backup, [['commit.txt', sha]]);
   await upload(next, [['ready.txt', sha]]);
 
-  // cPanel 138 incorporó move_file. Comprobamos el método solo con un marcador privado.
-  const moveUapi = (from, to, name) => api('Fileman/move_file', { source: from + '/' + name, destination: to });
-  async function moveApi2(from, to, name) {
+  // La versión de cPanel determina qué método y formato de ruta admite.
+  // No incluimos en los registros ni rutas de la cuenta ni respuestas del servidor.
+  const relative = path => posix.relative(home, path);
+  const moveUapi = (from, to, name) => api('Fileman/move_file', {
+    source: relative(from + '/' + name), destination: relative(to + '/' + name),
+  });
+  async function moveApi2(from, to, name, op = 'move') {
     const { cpanelresult: result } = await call('/json-api/cpanel', {
       cpanel_jsonapi_apiversion: 2, cpanel_jsonapi_module: 'Fileman', cpanel_jsonapi_func: 'fileop',
-      cpanel_jsonapi_user: user, op: 'move', doubledecode: 0,
-      sourcefiles: posix.relative(home, from + '/' + name), destfiles: posix.relative(home, to),
+      cpanel_jsonapi_user: user, op, doubledecode: 1,
+      sourcefiles: from + '/' + name, destfiles: op === 'rename' ? to + '/' + name : to,
     });
-    if (+result?.event?.result !== 1 || +result.data?.[0]?.result !== 1) throw new Error('cPanel rechazó el traslado.');
+    const entry = result?.data?.[0];
+    if (+entry?.result === 1 && +result?.event?.result === 1) return;
+    if (await moved(from, to, name)) return;
+    const detail = String(entry?.err || result?.error || '');
+    const reason = /permission|denied|privilege/i.test(detail) ? 'permisos'
+      : /no such|not exist|not found/i.test(detail) ? 'ruta inexistente'
+      : /already exists/i.test(detail) ? 'destino ocupado'
+      : !entry ? 'sin resultado' : 'operación rechazada';
+    throw new Error('cPanel rechazó el traslado (' + reason + ').');
   }
-  let move = moveUapi;
-  try {
-    await move(next, backup, 'ready.txt');
-  } catch {
-    if (!(await list(next)).has('ready.txt')) throw new Error('No se confirmó la prueba de traslado.');
-    move = moveApi2;
-    await move(next, backup, 'ready.txt');
+  async function moved(from, to, name) {
+    const source = (await list(posix.resolve(home, from))).has(name);
+    const destination = (await list(posix.resolve(home, to))).has(name);
+    if (source === destination) throw new Error('No se pudo verificar el traslado entre carpetas.');
+    return destination;
   }
-  if (!(await list(backup)).has('ready.txt')) throw new Error('No se pudo preparar el respaldo.');
+  // Probar solo con el marcador privado. No probar un segundo método si ya se movió.
+  let move;
+  for (const [method, candidate] of [
+    ['UAPI', moveUapi],
+    ['API 2 move', moveApi2],
+    ['API 2 rename', (from, to, name) => moveApi2(from, to, name, 'rename')],
+    ['API 2 relativa', (from, to, name) => moveApi2(relative(from), relative(to), name)],
+  ]) {
+    try {
+      await candidate(next, backup, 'ready.txt');
+    } catch (error) {
+      const reason = error.message.startsWith('cPanel rechazó') ? error.message : 'Sin confirmación.';
+      report('Prueba de traslado ' + method + ' — ' + reason);
+    }
+    if (await moved(next, backup, 'ready.txt')) {
+      report('Traslado verificado con ' + method + '.');
+      move = candidate;
+      break;
+    }
+  }
+  if (!move) throw new Error('No se pudo preparar el respaldo. El sitio sigue intacto.');
+  // Verificar también los directorios antes de tocar el subdominio.
+  await upload(next + '/probe', [['check.txt', sha]]);
+  await move(next, work, 'probe');
+  if (!(await moved(next, work, 'probe')) || !(await list(work + '/probe')).has('check.txt')) {
+    throw new Error('No se pudo verificar el traslado de una carpeta de prueba.');
+  }
 
   // Las configuraciones del servidor ya instaladas se conservan tal como están.
   const folders = new Map([['.', []]]);
