@@ -90,6 +90,33 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     throw new Error('No se reconoció la portada anterior de AVT. No se modificó el servidor.');
   }
 
+  // Una revisión de caché nunca prepara ni traslada archivos. Solo se permite
+  // en una cuenta de AVT y con la versión esperada ya presente en el origen.
+  if (env.AVT_SOLO_CACHE === 'true') {
+    const isAVT = domain => /(^|\.)avt\.org\.ar$/i.test(domain);
+    if (domains.some(row => row.domain && !isAVT(row.domain))) {
+      throw new Error('La cuenta aloja otros dominios. No se modificó la caché compartida.');
+    }
+    if (!existing.has('demo-1') || !existing.has('demo-2') ||
+        current.content.trim() !== files.get('index.html').toString().trim()) {
+      throw new Error('El selector publicado no coincide con el paquete. No se modificó la caché.');
+    }
+    const targets = [...covers, 'assets/css/style.css', 'assets/css/modern.css', 'assets/css/selector.css'];
+    await Promise.all(targets.map(name => verify(name)));
+    const stale = await Promise.all(targets.map(async name => {
+      const res = await request(publicURL(name), { signal: AbortSignal.timeout(20000), redirect: 'error' });
+      if (!res.ok && res.status !== 404) throw new Error('Error al comprobar la caché de ' + name);
+      return !files.get(name).equals(Buffer.from(await res.arrayBuffer()));
+    }));
+    if (stale.some(Boolean)) {
+      await api('NginxCaching/clear_cache', {});
+      report('Caché temporal de AVT renovada.');
+      await Promise.all(targets.map(name => verify(name, false)));
+    }
+    report('Selector, páginas y estilos verificados en las URL sin parámetros.');
+    return;
+  }
+
   const run = '.avt-' + sha.slice(0, 8) + '-' + randomUUID();
   const work = home + '/' + run;
   const next = work + '/next';
@@ -180,9 +207,12 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     for (let i = 0; i < entries.length; i += 8) await upload(target, entries.slice(i, i + 8));
   }
 
-  async function verify(name) {
-    const url = new URL(name.replace(/index\.html$/, ''), 'https://' + host + '/');
-    url.searchParams.set('v', sha);
+  function publicURL(name) {
+    return new URL(name.replace(/index\.html$/, ''), 'https://' + host + '/');
+  }
+  async function verify(name, versioned = true) {
+    const url = publicURL(name);
+    if (versioned) url.searchParams.set('v', sha);
     for (let i = 0; i < 3; i++) {
       try {
         const res = await request(url, { signal: AbortSignal.timeout(20000), redirect: 'error' });
@@ -211,9 +241,9 @@ export async function deploy(files, env, request = fetch, report = console.log) 
       if (existing.has(name)) await transfer(root, backup, name);
       await transfer(next, root, name);
     }
-    await Promise.all(covers.map(verify));
+    await Promise.all(covers.map(name => verify(name)));
     const publicFiles = [...files.keys()].filter(key => !covers.includes(key) && !config.includes(key));
-    for (let i = 0; i < publicFiles.length; i += 4) await Promise.all(publicFiles.slice(i, i + 4).map(verify));
+    for (let i = 0; i < publicFiles.length; i += 4) await Promise.all(publicFiles.slice(i, i + 4).map(name => verify(name)));
     if (current.content.includes('Prevenir para llegar.') && !current.content.includes('demo-1/')) {
       for (const name of legacy) if (existing.has(name)) await transfer(root, backup, name);
     }

@@ -11,6 +11,10 @@ on:
         description: Publicar en dev.avt.org.ar desde la rama dev
         type: boolean
         default: false
+      solo_cache:
+        description: Verificar la versión publicada y refrescar la caché de AVT si está desactualizada, sin subir archivos
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,7 +53,7 @@ jobs:
     needs: comprobar
     if: >-
       github.repository == 'julianlamanna/AVT' && github.ref == 'refs/heads/dev' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.publicar) ||
+      ((github.event_name == 'workflow_dispatch' && (inputs.publicar || inputs.solo_cache)) ||
        (github.event_name == 'push' && vars.AVT_DEPLOY == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -73,4 +77,5 @@ jobs:
         env:
           CPANEL_USERNAME: ${{ secrets.CPANEL_USERNAME }}
           AVT_ACTIONS: ${{ secrets.AVT_ACTIONS }}
+          AVT_SOLO_CACHE: ${{ inputs.solo_cache }}
         run: node tools/deploy-cpanel.mjs "$RUNNER_TEMP/AVT"

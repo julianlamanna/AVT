@@ -10,6 +10,10 @@ La rama `dev` alimenta la [demo de AVT](https://dev.avt.org.ar/). Los cambios en
 
 Para publicar automáticamente cada actualización de `dev`, creá la [variable del repositorio](https://github.com/julianlamanna/AVT/settings/variables/actions) `AVT_DEPLOY` con el valor `true`. Podés desactivar esa opción quitando la variable. La publicación manual queda disponible.
 
+## Caché del hosting
+
+Si la dirección corta sigue mostrando una portada anterior, en el flujo manual de `dev` seleccioná solo **Verificar la versión publicada y refrescar la caché de AVT**. Primero se comprueba que el selector y los recursos publicados corresponden a la compilación. Si hay diferencias al abrir las direcciones sin parámetros, se renueva la caché temporal de NGINX de la cuenta AVT, incluido el dominio principal. Este modo no cambia archivos ni configuraciones y se detiene si la cuenta aloja otros dominios.
+
 ## Respaldo y recuperación
 
 El flujo usa HTTPS en `dev.avt.org.ar:2083`. Antes de subir archivos confirma que cPanel asigna al subdominio una carpeta propia en `~/dev.avt.org.ar` y reconoce la portada de AVT. Si la configuración difiere, la publicación se detiene. El flujo mantiene `.well-known`, `.htaccess` y `contact.php` existentes.

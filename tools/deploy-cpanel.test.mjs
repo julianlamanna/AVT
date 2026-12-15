@@ -19,7 +19,7 @@ const initial = new Map([
   [root + '/.well-known/cert', 'cert'], [home + '/public_html/index.html', 'producción'],
 ]);
 
-function hosting({ shared, legacy, fail, symlink, alias, mode } = {}) {
+function hosting({ shared, legacy, fail, symlink, alias, mode, otherDomain } = {}) {
   const disk = new Map(initial);
   const folders = new Set([home]);
   async function request(url, options) {
@@ -42,6 +42,7 @@ function hosting({ shared, legacy, fail, symlink, alias, mode } = {}) {
           { type: 'sub_domain', domain: host, documentroot: root, homedir: home, serveralias: alias ? 'avt.org.ar' : 'www.' + host },
           { domain: 'www.' + host, documentroot: root, homedir: home },
           { domain: 'avt.org.ar', documentroot: shared ? root : home + '/public_html' },
+          ...(otherDomain ? [{ domain: 'example.org', documentroot: home + '/other' }] : []),
         ]);
       case '/execute/Fileman/list_files': {
         const entries = new Map();
@@ -110,6 +111,30 @@ test('Si no hay un traslado válido, conserva el sitio anterior', async () => {
   const { disk, request } = hosting({ legacy: true, mode: 'reject' });
   await assert.rejects(deploy(files, env, request, () => {}), /preparar el respaldo/);
   assert.deepEqual(new Map([...disk].filter(([key]) => !key.startsWith(home + '/.avt-'))), initial);
+});
+test('El modo de caché verifica el origen y renueva una sola vez sin escribir archivos', async () => {
+  const { disk, request } = hosting();
+  await deploy(files, env, request, () => {});
+  const before = new Map(disk);
+  let clears = 0;
+  const cached = async (url, options) => {
+    if (url.pathname === '/execute/NginxCaching/clear_cache') {
+      clears++;
+      return Response.json({status:1});
+    }
+    if (!url.search && url.pathname === '/' && !clears) return new Response(prior);
+    return request(url, options);
+  };
+  for (let i = 0; i < 2; i++) await deploy(files, { ...env, AVT_SOLO_CACHE: 'true' }, cached, () => {});
+  assert.equal(clears, 1);
+  assert.deepEqual(disk, before);
+});
+test('La revisión de caché se detiene ante una versión anterior o una cuenta compartida', async () => {
+  for (const otherDomain of [true, false]) {
+    const { disk, request } = hosting({ otherDomain });
+    await assert.rejects(deploy(files, { ...env, AVT_SOLO_CACHE: 'true' }, request, () => {}), /No se modificó la caché/);
+    assert.deepEqual(disk, initial);
+  }
 });
 test('Rechaza una raíz compartida, enlaces simbólicos y otras ramas', async () => {
   for (const params of [{ shared: true }, { alias: true }, { symlink: true }, { otherBranch: true }]) {
