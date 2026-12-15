@@ -1,0 +1,134 @@
+// Run against dist/ served by node qa/serve.cjs.
+const { chromium } = require('playwright');
+const { default: AxeBuilder } = require('@axe-core/playwright');
+const { writeFileSync } = require('node:fs');
+const assert = require('node:assert/strict');
+const manifest = require('../data/client-images.json');
+const baseURL = 'http://127.0.0.1:8081/';
+const routes = ['', 'notas/', 'notas/cada-viaje-empieza-antes-de-salir/', 'eventos/', 'eventos/dia-mundial-en-recuerdo-2026/', 'nosotros/', 'prevencion/', 'casos/', 'casos/historia-fpo-01/', 'contacto/', 'privacidad/', 'terminos/'];
+const widths = [320, 360, 390, 768, 1024, 1100, 1280, 1440, 1920];
+const report = { layouts: 0, audits: 0, failures: [] };
+
+async function audit(page, mode) {
+  await page.evaluate(async () => {
+    for (const image of document.images) image.loading = 'eager';
+    await Promise.all(Array.from(document.images, img => img.decode()));
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21aa','best-practice']).analyze();
+  for (const v of result.violations) {
+    report.failures.push({ url: page.url(), mode, rule: v.id, nodes: v.nodes.map(n => [n.target,n.failureSummary]) });
+  }
+  report.audits++;
+}
+async function checkWidths(page) {
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 940 });
+    const overflow = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return document.documentElement.scrollWidth - innerWidth;
+    });
+    if (overflow > 0) report.failures.push({ url: page.url(), width, overflow });
+    report.layouts++;
+  }
+}
+async function checkEdition(browser, demo) {
+  const context = await browser.newContext({ viewport: {width:1440, height:900}, colorScheme:'dark' });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', error => report.failures.push({error: error.message}));
+  page.on('response', res => { if (res.status() >= 400) report.failures.push({url:res.url(), status:res.status()}); });
+  const navigate = route => page.goto(baseURL + demo + '/' + route);
+  const theme = async choice => {
+    await page.locator('.theme-control summary').click();
+    await page.locator('[data-theme-choice="' + choice + '"]').click();
+  };
+  const currentTheme = () => page.locator('html').getAttribute('data-theme');
+  await navigate('');
+  assert.equal(await currentTheme(),'light');
+  await theme('dark');
+  await page.reload();
+  assert.equal(await currentTheme(),'dark');
+  await theme('system');
+  await page.emulateMedia({colorScheme:'light'});
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+  await theme('light');
+  const images = await page.locator('.documentary-photo img').evaluateAll(elements => elements.map(img => img.src.split('/').at(-1)));
+  for (const { file } of Object.values(manifest)) assert.ok(images.includes(file), file);
+  if (demo === 'demo-2') {
+    const current = page.locator('.gallery figure:visible figcaption');
+    await page.getByRole('button', {name:'Foto siguiente'}).click();
+    assert.match(await current.textContent(), /02 \/ 03/);
+    await page.keyboard.press('ArrowLeft');
+    assert.match(await current.textContent(), /01 \/ 03/);
+    await page.getByRole('button', {name:'Foto anterior'}).click();
+    assert.match(await current.textContent(), /03 \/ 03/);
+  }
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('.menu-toggle').click();
+  await page.locator('#mobile-menu.show').waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement.classList.contains('menu-toggle'));
+  await page.setViewportSize({width:1440,height:900});
+  await navigate('notas/');
+  const visible = () => page.locator('[data-note]:visible').count();
+  assert.equal(await visible(),6);
+  await page.locator('[data-load-more]').click();
+  assert.equal(await visible(),9);
+  await page.locator('[data-category-choice="Educación"]').click();
+  assert.equal(await visible(),2);
+  await page.locator('#note-search').fill('EDUCACION');
+  await page.waitForFunction(() => document.querySelectorAll('[data-note]:not([hidden])').length === 1);
+  await page.locator('#note-search').fill('zzzzzzzzzz');
+  await page.locator('[data-empty]').waitFor();
+  await page.locator('[data-reset-filters]').click();
+  assert.equal(await visible(),6);
+  for (const order of ['az','za','oldest','newest']) {
+    await page.locator('#note-sort').selectOption(order);
+    const values = await page.locator('[data-note]:visible').evaluateAll((cards, sort) => cards.map(c => c.dataset[sort === 'az' || sort === 'za' ? 'title' : 'date']), order);
+    const expected = [...values].sort((a,b) => a.localeCompare(b,'es',{sensitivity:'base'}));
+    if (order === 'za' || order === 'newest') expected.reverse();
+    assert.deepEqual(values, expected);
+  }
+  await navigate('eventos/');
+  const total = await page.locator('[data-event]').count();
+  const upcoming = await page.locator('[data-event]:visible').count();
+  await page.locator('[data-event-period="past"]').click();
+  assert.equal(await page.locator('[data-event]:visible').count(), total - upcoming);
+  await page.locator('[data-event-period="upcoming"]').click();
+  assert.equal(await page.locator('[data-event]:visible').count(), upcoming);
+  const other = demo === 'demo-1' ? 'demo-2' : 'demo-1';
+  await page.locator('.demo-nav a').last().click();
+  await page.waitForURL(baseURL + other + '/eventos/');
+  await page.locator('.demo-nav a').first().click();
+  await page.waitForURL(baseURL);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await navigate('');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior),'auto');
+  for (const route of routes) {
+    await navigate(route);
+    await checkWidths(page);
+    await page.setViewportSize({width:1440, height:900});
+    await audit(page, 'light');
+    await theme('dark');
+    await audit(page, 'dark');
+    await theme('light');
+  }
+  await context.close();
+}
+(async () => {
+  const browser = await chromium.launch({channel:'chrome',headless:true});
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(baseURL);
+    await checkWidths(page);
+    await audit(page, 'light');
+    await context.close();
+    await Promise.all(['demo-1','demo-2'].map(demo => checkEdition(browser,demo)));
+    writeFileSync(__dirname + '/browser-report.json',JSON.stringify(report,null,2));
+    console.log({ layouts: report.layouts, audits: report.audits, failures: report.failures.map(({nodes, ...fields}) => ({...fields, first: nodes?.[0]})) });
+    if (report.failures.length) process.exitCode = 1;
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode=1; });

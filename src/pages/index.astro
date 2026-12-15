@@ -1,0 +1,41 @@
+---
+import { site } from '../../data/content.mjs';
+const demos = [['demo-1', 'Diseño original'], ['demo-2', 'Diseño renovado']];
+---
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <meta name="robots" content="noindex, nofollow"/>
+    <meta name="theme-color" content="#faf9f4"/>
+    <title>Elegí una demo | AVT Argentina</title>
+    <meta name="description" content="Dos propuestas de diseño para el sitio de la Asociación de Víctimas de Tránsito."/>
+    <link rel="canonical" href={site.canonicalBase + '/'} />
+    <link rel="icon" href="/assets/images/simbolo.svg" type="image/svg+xml"/>
+    <link rel="stylesheet" href="/assets/css/fonts.css"/>
+    <link rel="stylesheet" href="/assets/css/selector.css"/>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="/assets/images/avt-horizontal.svg" width="1062" height="462" alt={site.name + ' · Argentina'} />
+        <h1>Elegí una <em>demo</em></h1>
+      </header>
+      <nav aria-label="Propuestas para el sitio de AVT">
+        {demos.map(([slug, label], i) => (
+          <a href={'/' + slug + '/'}>
+            <div class="window">
+              <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
+              <img src={'/assets/images/' + slug + '.webp'} width="1440" height="816" alt=""/>
+            </div>
+            <div class="caption">
+              <div><strong>Demo {i+1}</strong><span>{label}</span></div>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </div>
+          </a>
+        ))}
+      </nav>
+    </main>
+  </body>
+</html>

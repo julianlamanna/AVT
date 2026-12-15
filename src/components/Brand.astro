@@ -1,0 +1,8 @@
+---
+import { site } from '../../data/content.mjs';
+const { base, gray = false } = Astro.props;
+---
+<a class="brand" href={base} aria-label="AVT — Inicio">
+  <img class="brand-logo" src={gray ? '/assets/images/avt-horizontal-gris.svg' : '/assets/images/avt-horizontal.svg'}
+    width="1062" height="462" alt={'AVT · ' + site.name} />
+</a>

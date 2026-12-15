@@ -1,0 +1,64 @@
+---
+import { pagesFor } from '../../pages.mjs';
+import { site } from '../../../data/content.mjs';
+import images from '../../../data/client-images.json';
+import Header from '../../components/Header.astro';
+import Footer from '../../components/Footer.astro';
+import GalleryHero from '../../components/GalleryHero.astro';
+
+export function getStaticPaths() {
+  return ['demo-1', 'demo-2'].flatMap(pagesFor);
+}
+const { title, description, type, active, route, content } = Astro.props;
+const base = '/' + Astro.params.demo + '/';
+const modern = Astro.params.demo === 'demo-2';
+const canonical = site.canonicalBase + base + route;
+const image = images['46.png'];
+const imageUrl = site.canonicalBase + '/assets/images/' + image.file;
+const pageTitle = title + ' | ' + site.shortName;
+const org = { '@context':'https://schema.org', '@type':'Organization', name:site.name, alternateName:site.shortName, description:site.description };
+---
+<!doctype html>
+<html lang="es-AR" data-theme="light">
+  <head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>{pageTitle}</title>
+    <meta name="description" content={description}/>
+    <meta name="robots" content="noindex, nofollow"/>
+    <link rel="canonical" href={canonical}/>
+    <meta property="og:locale" content="es_AR"/>
+    <meta property="og:type" content={type}/>
+    <meta property="og:site_name" content={'AVT · ' + site.name}/>
+    <meta property="og:title" content={pageTitle}/>
+    <meta property="og:description" content={description}/>
+    <meta property="og:url" content={canonical}/>
+    <meta property="og:image" content={imageUrl}/>
+    <meta property="og:image:alt" content={image.alt}/>
+    <meta name="twitter:card" content="summary_large_image"/>
+    <meta name="twitter:title" content={pageTitle}/>
+    <meta name="twitter:description" content={description}/>
+    <meta name="twitter:image" content={imageUrl}/>
+    <meta name="theme-color" content="#fcfaf5"/>
+    <link rel="icon" href="/assets/images/simbolo.svg" type="image/svg+xml"/>
+    <script is:inline src="/assets/js/theme.js"></script>
+    <link rel="stylesheet" href="/assets/css/fonts.css"/>
+    <link rel="stylesheet" href="/assets/vendor/bootstrap.min.css"/>
+    <link rel="stylesheet" href="/assets/vendor/fontawesome/css/fontawesome.min.css"/>
+    <link rel="stylesheet" href="/assets/vendor/fontawesome/css/solid.min.css"/>
+    <link rel="stylesheet" href="/assets/vendor/fontawesome/css/brands.min.css"/>
+    <link rel="stylesheet" href="/assets/css/style.css"/>
+    {modern && <link rel="stylesheet" href="/assets/css/modern.css"/>}
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(org).replaceAll('<', '\\u003c')} />
+    <script is:inline defer src="/assets/vendor/bootstrap.min.js"></script>
+    <script is:inline defer src="/assets/js/app.js"></script>
+  </head>
+  <body>
+    <Header {base} {active} {modern}/>
+    <main id="contenido" tabindex="-1">
+      {modern && !route && <GalleryHero {base}/>}
+      <Fragment set:html={content} />
+    </main>
+    <Footer {base} {modern} {route}/>
+  </body>
+</html>

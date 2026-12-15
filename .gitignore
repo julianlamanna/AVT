@@ -1,0 +1,14 @@
+node_modules/
+.astro/
+dist/
+tmp/
+*.zip
+.deploy/
+.env*
+.private/
+*.log
+qa/*.json
+qa/*.png
+qa/*.webp
+Thumbs.db
+.DS_Store

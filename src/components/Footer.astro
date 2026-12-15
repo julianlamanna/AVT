@@ -1,0 +1,51 @@
+---
+import Brand from './Brand.astro';
+import { site } from '../../data/content.mjs';
+const { base, modern, route } = Astro.props;
+const alternate = modern ? 1 : 2;
+const menus = [
+  { title: 'Navegación', items: [['Inicio', ''], ['Nosotros', 'nosotros/'], ['Prevención', 'prevencion/'], ['Casos', 'casos/']] },
+  { title: 'Información', items: [['Notas','notas/'],['Agenda AVT','eventos/'],['Recursos de prevención','prevencion/']] },
+];
+---
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <Brand base={base} gray />
+        <p>Educación, conciencia y prevención para una movilidad más segura.</p>
+        <p>Argentina</p>
+      </div>
+      {menus.map(menu => <div class="footer-col">
+        <h2>{menu.title}</h2>
+        <ul>{menu.items.map(([title, path]) => <li><a href={base + path}>{title}</a></li>)}</ul>
+      </div>)}
+      <div class="footer-col">
+        <h2>Contacto</h2>
+        <a href={base + 'contacto/'}>Escribinos <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+        <p>Email institucional<br/><span class="small-text">FPO · A confirmar</span></p>
+      </div>
+      <div class="footer-col">
+        <h2>Encontranos</h2>
+        <div class="social-links">
+          {['Instagram','Facebook'].map(network => <span class="social-placeholder" role="img" aria-label={network + ', perfil a confirmar'}><i class={'fa-brands fa-' + network.toLowerCase()} aria-hidden="true"></i></span>)}
+        </div>
+        <p style="margin-top:12px">Redes FPO<br/>Próximamente</p>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>© 2026 {site.name}.<br/>Todos los derechos reservados.</p>
+      <a href={base + 'privacidad/'}>Política de privacidad</a>
+      <a href={base + 'terminos/'}>Términos de uso</a>
+      <a class="xerif-credit" href="https://xerif.com.ar/" target="_blank" rel="noopener noreferrer">
+        Desarrollado por <img class="xerif-logo" src="/assets/images/logos/xerif.svg" width="1211" height="851" alt="Xerif" loading="lazy"/>
+        <span class="visually-hidden">(abre en una pestaña nueva)</span>
+      </a>
+    </div>
+    <nav class="demo-nav" aria-label="Comparar propuestas">
+      <a href="/"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> Volver al selector</a>
+      <a href={'/demo-' + alternate + '/' + route}>Ver esta página en Demo {alternate} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+    </nav>
+    <p class="dev-label">Versión de desarrollo · Las imágenes y los contenidos identificados como FPO son de muestra.</p>
+  </div>
+</footer>

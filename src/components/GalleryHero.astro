@@ -1,0 +1,41 @@
+---
+import { pillars } from '../../data/content.mjs';
+import images from '../../data/client-images.json';
+const { base } = Astro.props;
+const slides = [
+  ['76.jpg', 'Educación vial desde la infancia'],
+  ['9-6 3.jfif', 'Charlas en las escuelas'],
+  ['79.jpg', 'Prevención en la comunidad'],
+].map(([key, caption]) => ({ ...images[key], caption }));
+---
+<section class="intro container" aria-labelledby="lema">
+  <div class="intro-copy">
+    <p class="eyebrow">Asociación de Víctimas de Tránsito</p>
+    <h1 id="lema">Prevenir<br/> para llegar.<br/> <em>Llegar para vivir.<svg aria-hidden="true" viewBox="0 0 480 23" preserveAspectRatio="none"><path d="M3 15C91 0 350 -7 477 13Q480 15 477 16C335 5 112 11 6 22Q0 22 3 15Z"/></svg></em></h1>
+    <p class="lead">Prevenimos siniestros viales con educación y acompañamos a las familias de las víctimas.</p>
+    <div class="actions">
+      <a class="button" href={base + 'nosotros/'}>Conocé AVT <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+      <a class="text-link" href="#nuestra-mision">Nuestra misión <i class="fa-solid fa-arrow-down" aria-hidden="true"></i></a>
+    </div>
+  </div>
+  <div class="gallery" role="region" aria-label="Actividades de AVT" aria-roledescription="galería de fotos" data-gallery>
+    <div class="gallery-photos" aria-live="polite" aria-atomic="true">
+      {slides.map(({ file, width, height, alt, caption }, index) => (
+        <figure hidden={index !== 0}>
+          <img src={'/assets/images/' + file} {alt} {width} {height} fetchpriority={index === 0 ? 'high' : 'low'} />
+          <figcaption><span class="slide-count">0{index+1} / 0{slides.length}</span>{caption}</figcaption>
+        </figure>
+      ))}
+    </div>
+    <div class="gallery-controls" hidden>
+      <button type="button" data-step="-1" aria-label="Foto anterior"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button>
+      <button type="button" data-step="1" aria-label="Foto siguiente"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+    </div>
+  </div>
+</section>
+<nav class="jump-links container" aria-label="Nuestros ejes de trabajo">
+  {pillars.map(({ href, title, icon }) => <a href={href}>
+    <i class={'fa-solid fa-' + icon} aria-hidden="true"></i> {title} <i class="fa-solid fa-arrow-down" aria-hidden="true"></i>
+  </a>)}
+</nav>
+<script is:inline defer src="/assets/js/gallery.js"></script>

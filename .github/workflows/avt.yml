@@ -1,0 +1,76 @@
+name: AVT
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: Publicar en dev.avt.org.ar desde la rama dev
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: avt-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  comprobar:
+    name: Generar y probar las dos demos
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
+      - run: node --test tools/deploy-cpanel.test.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: AVT
+          path: dist/
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: error
+
+  publicar:
+    name: Actualizar dev.avt.org.ar
+    needs: comprobar
+    if: >-
+      github.repository == 'julianlamanna/AVT' && github.ref == 'refs/heads/dev' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.publicar) ||
+       (github.event_name == 'push' && vars.AVT_DEPLOY == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: AVT
+          path: ${{ runner.temp }}/AVT/
+      - name: Confirmar que el commit sigue siendo el último de dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/dev" --jq .sha)" = "$GITHUB_SHA"
+      - name: Resguardar la demo anterior y verificar la publicación
+        env:
+          CPANEL_USERNAME: ${{ secrets.CPANEL_USERNAME }}
+          AVT_ACTIONS: ${{ secrets.AVT_ACTIONS }}
+        run: node tools/deploy-cpanel.mjs "$RUNNER_TEMP/AVT"

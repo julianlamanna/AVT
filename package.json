@@ -1,0 +1,24 @@
+{
+  "name": "avt-argentina",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "astro dev --host 127.0.0.1",
+    "build": "astro build",
+    "preview": "php -S 127.0.0.1:8080 -t dist",
+    "test": "node tools/check-site.mjs",
+    "test:browser": "node qa/browser-check.cjs",
+    "test:contact": "node qa/contact-check.cjs",
+    "previews": "node tools/previews.mjs"
+  },
+  "dependencies": {
+    "astro": "6.3.8"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.11.0",
+    "playwright": "^1.58.0",
+    "sharp": "0.34.5"
+  }
+}
