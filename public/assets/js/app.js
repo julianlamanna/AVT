@@ -10,7 +10,8 @@ function initTheme() {
     root.dataset.themePreference = preference;
     root.dataset.theme = dark ? 'dark' : 'light';
     root.dataset.bsTheme = root.dataset.theme;
-    document.querySelector('meta[name="theme-color"]').content = dark ? '#202521' : '#fcfaf5';
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    themeColor.content = dark ? (themeColor.dataset.dark || '#202521') : '#fcfaf5';
     choices.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.themeChoice === preference)));
     control.querySelector('summary i').className = `fa-solid fa-${dark ? 'moon' : 'sun'}`;
     if (save) {
@@ -117,11 +118,17 @@ function initNotes() {
 
 function initEvents() {
   const listing = document.querySelector('[data-events-list]');
+  const featured = document.querySelectorAll('[data-event-day]');
+  if (!listing && !featured.length) return;
+  // ISO calendar day in Argentina, independent of the visitor's time zone.
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  featured.forEach(label => {
+    label.textContent = label.dataset.eventDay < today ? 'Evento pasado' :
+      label.dataset.eventDay === today ? 'Evento de hoy' : 'Próximo evento';
+  });
   if (!listing) return;
   const cards = [...listing.querySelectorAll('[data-event]')];
   const controls = [...listing.querySelectorAll('[data-event-period]')];
-  // ISO calendar day in Argentina, independent of the visitor's time zone.
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   function render(period) {
     let count = 0;
     cards.forEach(card => {

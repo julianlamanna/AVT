@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { events, notes, stories } from '../data/content.mjs';
+import { contactInfo, highlights } from '../data/original.mjs';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
 const origin = 'https://dev.avt.org.ar';
@@ -102,6 +103,20 @@ for (const [path, { html, tags }] of pages) {
     for (const d of demos) if (!links.has(index(d))) fail(path, 'falta enlace a ' + d);
   }
   if (demo) {
+    if (demo === '/demo-1/') {
+      if (!tags.some(t => t.attrs.href === '#arriba')) fail(path, 'falta volver arriba');
+      if (!tags.some(t => t.attrs.href === contactInfo.instagram && t.attrs.target === '_blank')) fail(path, 'revisar Instagram');
+      if (!tags.some(t => t.attrs.href === 'mailto:' + contactInfo.email)) fail(path, 'falta el correo institucional');
+      if (/fa-facebook|hero-footnote|4\.522|Formación para conductores profesionales/.test(html)) fail(path, 'contenido retirado de la Demo 1');
+      if (path === '/demo-1/index.html') {
+        for (const event of highlights) {
+          const href = demo + 'eventos/' + event.slug + '/';
+          if (!tags.some(t => t.attrs.href === href && t.attrs.class === 'featured-event')) fail(path, 'falta destacado ' + href);
+        }
+      }
+    } else if (html.includes('demo-1.css') || html.includes('brand-country') || html.includes('featured-events')) {
+      fail(path, 'la Demo 2 incluye cambios exclusivos de la Demo 1');
+    }
     if (!images.has('/assets/images/avt-horizontal.svg')) fail(path, 'falta el logo de AVT a color');
     if (!images.has('/assets/images/avt-horizontal-gris.svg')) fail(path, 'falta el logo gris de AVT');
     if (footer < 0 || !/Desarrollado\s+por/i.test(html.slice(footer)) ||

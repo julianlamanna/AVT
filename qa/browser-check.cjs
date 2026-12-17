@@ -27,6 +27,8 @@ async function checkWidths(page) {
     await page.setViewportSize({ width, height: 940 });
     const overflow = await page.evaluate(async () => {
       await document.fonts.ready;
+      // Dejar que Chrome aplique los breakpoints al pasar de escritorio a móvil.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return document.documentElement.scrollWidth - innerWidth;
     });
     if (overflow > 0) report.failures.push({ url: page.url(), width, overflow });
@@ -106,7 +108,8 @@ async function checkEdition(browser, demo) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await navigate('');
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior),'auto');
-  for (const route of routes) {
+  const editionRoutes = demo === 'demo-1' ? [...routes, 'eventos/misa-triple-crimen-de-floresta/'] : routes;
+  for (const route of editionRoutes) {
     await navigate(route);
     await checkWidths(page);
     await page.setViewportSize({width:1440, height:900});

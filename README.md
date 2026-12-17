@@ -20,13 +20,14 @@ npm test
 npm run preview
 ```
 
-Abrí el [selector local](http://127.0.0.1:8080/). También podés usar `npm run dev` para trabajar en las plantillas con recarga automática. El servidor de Astro no ejecuta PHP. La compilación usa Astro 6.3.8 y genera 53 páginas HTML en `dist/`. El hosting necesita servir esos archivos desde la raíz del subdominio, con PHP habilitado. Conservá el archivo oculto `.htaccess`.
+Abrí el [selector local](http://127.0.0.1:8080/). También podés usar `npm run dev` para trabajar en las plantillas con recarga automática. El servidor de Astro no ejecuta PHP. La compilación usa Astro 6.3.8 y genera 54 páginas HTML en `dist/`. El hosting necesita servir esos archivos desde la raíz del subdominio, con PHP habilitado. Conservá el archivo oculto `.htaccess`.
 
 ## Edición y pruebas
 
 - `src/pages/index.astro` contiene el selector. `src/pages/[demo]/[...route].astro` genera las páginas de cada propuesta con la cabecera, la galería y el pie de `src/components/`.
 - Editá los textos en `data/content.mjs` y `data/institutional.mjs`. Los bloques comunes viven en `src/pages.mjs` y `src/institutional.mjs`. El manifiesto de fotos está en `data/client-images.json`.
-- Los estilos de base viven en `public/assets/css/style.css`. La segunda demo agrega `modern.css`. El selector usa `selector.css`.
+- Los estilos de base viven en `public/assets/css/style.css`. La primera demo agrega `demo-1.css` y, en Nosotros, `team.css`. La segunda agrega `modern.css`. El selector usa `selector.css`.
+- Los destacados y los canales de contacto de la Demo 1 viven en `data/original.mjs`. La plantilla de cada destacado está en `src/highlights.mjs` y el equipo en `src/team.mjs`. Los promedios de la misión usan la [estimación de la OMS para 2025](https://www.who.int/es/news-room/fact-sheets/detail/road-traffic-injuries). El dato histórico de 2021 corresponde al [informe de 2023](https://www.who.int/es/publications/i/item/9789240086517).
 - `npm test` valida la compilación, las rutas, los recursos, las anclas, las marcas y las etiquetas de indexación. Para simular la publicación y la recuperación ante errores, ejecutá `node --test tools/deploy-cpanel.test.mjs`.
 - Para revisar el sitio con Chrome instalado, iniciá `node qa/serve.cjs` en otra terminal tras la compilación. Abrí [la vista de pruebas](http://127.0.0.1:8081/) o ejecutá `npm run test:browser`. Las pruebas cubren navegación, galería, filtros, temas, tamaños de pantalla y auditorías automáticas de accesibilidad.
 - Con el mismo servidor, ejecutá `npm run previews` para renovar las capturas del selector y después `npm run build` para incluirlas en la entrega.
@@ -45,5 +46,7 @@ Para activar el correo, configurá `CONTACT_EMAIL` y `FROM_EMAIL` en el servidor
 ## Materiales
 
 La marca con bandera se adaptó del PDF provisto por AVT. La galería usa fotografías de la asociación. La imagen de la calle de la Demo 1 es una [ilustración conceptual generada con IA](qa/hero-prevencion-prompt.md). Las fotografías ilustrativas de Unsplash se identifican en `tools/download-assets.mjs`, incluida la [fotografía de Zaky Yuhda](https://unsplash.com/fr/photos/une-route-vide-entouree-darbres-et-dherbe-gSpeTgfr8oM).
+
+La foto grupal de la Demo 1 fue provista por el cliente. Las fotos ilustrativas de las notas se descargan desde las direcciones de Unsplash registradas en `tools/download-assets.mjs`. Las fichas de [bicicleta](https://unsplash.com/photos/gray-fixie-bike-leaning-on-black-wall-tG36rvCeqng), [educación](https://unsplash.com/es/fotos/a-group-of-people-in-a-room-with-a-projector-screen-1-aA2Fadydc), [comunidad](https://unsplash.com/photos/four-person-hands-wrap-around-shoulders-while-looking-at-sunset-PGnqT0rXWLs), [ciudad](https://unsplash.com/photos/pathway-between-high-rise-buildings-nV7GJmSq3zc) y [encuentro](https://unsplash.com/photos/person-gesturing-during-meeting-with-laptop-5QgIuuBxKwM) remiten a la [licencia de Unsplash](https://unsplash.com/license). Antes de la publicación definitiva conviene revisar los permisos de terceros sobre rostros y marcas según los [términos de uso](https://unsplash.com/terms).
 
 Las fuentes Lora, Manrope y Nunito Sans se sirven localmente y tienen sus licencias OFL en `public/assets/fonts/`. Se incluyen Bootstrap 5.3.8 con licencia MIT y Font Awesome Free 6.7.2 con los avisos de licencia correspondientes.

@@ -16,7 +16,7 @@ const canonical = site.canonicalBase + base + route;
 const image = images['46.png'];
 const imageUrl = site.canonicalBase + '/assets/images/' + image.file;
 const pageTitle = title + ' | ' + site.shortName;
-const org = { '@context':'https://schema.org', '@type':'Organization', name:site.name, alternateName:site.shortName, description:site.description };
+const org = { '@context':'https://schema.org', '@type':'Organization', name:modern ? site.name : site.name + ' de Argentina', alternateName:site.shortName, description:site.description };
 ---
 <!doctype html>
 <html lang="es-AR" data-theme="light">
@@ -39,7 +39,7 @@ const org = { '@context':'https://schema.org', '@type':'Organization', name:site
     <meta name="twitter:title" content={pageTitle}/>
     <meta name="twitter:description" content={description}/>
     <meta name="twitter:image" content={imageUrl}/>
-    <meta name="theme-color" content="#fcfaf5"/>
+    <meta name="theme-color" content="#fcfaf5" data-dark={modern ? undefined : '#323232'}/>
     <link rel="icon" href="/assets/images/simbolo.svg" type="image/svg+xml"/>
     <script is:inline src="/assets/js/theme.js"></script>
     <link rel="stylesheet" href="/assets/css/fonts.css"/>
@@ -48,12 +48,15 @@ const org = { '@context':'https://schema.org', '@type':'Organization', name:site
     <link rel="stylesheet" href="/assets/vendor/fontawesome/css/solid.min.css"/>
     <link rel="stylesheet" href="/assets/vendor/fontawesome/css/brands.min.css"/>
     <link rel="stylesheet" href="/assets/css/style.css"/>
-    {modern && <link rel="stylesheet" href="/assets/css/modern.css"/>}
+    {modern ? <link rel="stylesheet" href="/assets/css/modern.css"/> : <>
+      <link rel="stylesheet" href="/assets/css/demo-1.css"/>
+      {route === 'nosotros/' && <link rel="stylesheet" href="/assets/css/team.css"/>}
+    </>}
     <script is:inline type="application/ld+json" set:html={JSON.stringify(org).replaceAll('<', '\\u003c')} />
     <script is:inline defer src="/assets/vendor/bootstrap.min.js"></script>
     <script is:inline defer src="/assets/js/app.js"></script>
   </head>
-  <body>
+  <body id={modern ? undefined : 'arriba'}>
     <Header {base} {active} {modern}/>
     <main id="contenido" tabindex="-1">
       {modern && !route && <GalleryHero {base}/>}

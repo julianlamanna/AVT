@@ -1,8 +1,9 @@
 ---
 import { site } from '../../data/content.mjs';
 const { base, gray = false } = Astro.props;
+const original = base === '/demo-1/';
 ---
-<a class="brand" href={base} aria-label="AVT — Inicio">
+<a class={original ? 'brand brand-ar' : 'brand'} href={base} aria-label={original ? site.name + ' de Argentina — Inicio' : 'AVT — Inicio'}>
   <img class="brand-logo" src={gray ? '/assets/images/avt-horizontal-gris.svg' : '/assets/images/avt-horizontal.svg'}
-    width="1062" height="462" alt={'AVT · ' + site.name} />
+    width="1062" height="462" alt={'AVT · ' + site.name} />{original && <span class="brand-country">de Argentina</span>}
 </a>

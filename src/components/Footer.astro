@@ -1,12 +1,15 @@
 ---
 import Brand from './Brand.astro';
 import { site } from '../../data/content.mjs';
+import { contactInfo, highlights } from '../../data/original.mjs';
 const { base, modern, route } = Astro.props;
 const alternate = modern ? 1 : 2;
+const alternateRoute = !modern && route === 'eventos/' + highlights[0].slug + '/' ? 'eventos/' : route;
 const menus = [
   { title: 'Navegación', items: [['Inicio', ''], ['Nosotros', 'nosotros/'], ['Prevención', 'prevencion/'], ['Casos', 'casos/']] },
   { title: 'Información', items: [['Notas','notas/'],['Agenda AVT','eventos/'],['Recursos de prevención','prevencion/']] },
 ];
+if (!modern) menus[0].items.splice(2, 0, ['Quiénes somos', 'nosotros/#quienes-somos']);
 ---
 <footer class="site-footer">
   <div class="container">
@@ -14,7 +17,7 @@ const menus = [
       <div class="footer-brand">
         <Brand base={base} gray />
         <p>Educación, conciencia y prevención para una movilidad más segura.</p>
-        <p>Argentina</p>
+        {modern && <p>Argentina</p>}
       </div>
       {menus.map(menu => <div class="footer-col">
         <h2>{menu.title}</h2>
@@ -23,18 +26,23 @@ const menus = [
       <div class="footer-col">
         <h2>Contacto</h2>
         <a href={base + 'contacto/'}>Escribinos <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
-        <p>Email institucional<br/><span class="small-text">FPO · A confirmar</span></p>
+        {modern ? <p>Email institucional<br/><span class="small-text">FPO · A confirmar</span></p> :
+          <p>Email institucional<br/><a href={'mailto:' + contactInfo.email}>{contactInfo.email}</a></p>}
       </div>
       <div class="footer-col">
         <h2>Encontranos</h2>
-        <div class="social-links">
+        {modern ? <><div class="social-links">
           {['Instagram','Facebook'].map(network => <span class="social-placeholder" role="img" aria-label={network + ', perfil a confirmar'}><i class={'fa-brands fa-' + network.toLowerCase()} aria-hidden="true"></i></span>)}
         </div>
-        <p style="margin-top:12px">Redes FPO<br/>Próximamente</p>
+        <p style="margin-top:12px">Redes FPO<br/>Próximamente</p></> :
+          <a class="instagram-link" href={contactInfo.instagram} target="_blank" rel="noopener noreferrer">
+            <i class="fa-brands fa-instagram" aria-hidden="true"></i> Instagram
+            <span class="visually-hidden">(abre en una pestaña nueva)</span>
+          </a>}
       </div>
     </div>
     <div class="footer-bottom">
-      <p>© 2026 {site.name}.<br/>Todos los derechos reservados.</p>
+      <p>© 2026 {site.name}{!modern && ' de Argentina'}.<br/>Todos los derechos reservados.</p>
       <a href={base + 'privacidad/'}>Política de privacidad</a>
       <a href={base + 'terminos/'}>Términos de uso</a>
       <a class="xerif-credit" href="https://xerif.com.ar/" target="_blank" rel="noopener noreferrer">
@@ -44,8 +52,8 @@ const menus = [
     </div>
     <nav class="demo-nav" aria-label="Comparar propuestas">
       <a href="/"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> Volver al selector</a>
-      <a href={'/demo-' + alternate + '/' + route}>Ver esta página en Demo {alternate} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+      <a href={'/demo-' + alternate + '/' + alternateRoute}>{alternateRoute === route ? 'Ver esta página en Demo ' : 'Ver agenda en Demo '}{alternate} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
     </nav>
     <p class="dev-label">Versión de desarrollo · Las imágenes y los contenidos identificados como FPO son de muestra.</p>
-  </div>
+  </div>{!modern && <a href="#arriba" class="back-top" aria-label="Volver arriba" title="Volver arriba"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></a>}
 </footer>
