@@ -14,6 +14,13 @@ function portrait(name, file) {
   return `<span class="team-portrait" aria-hidden="true">${initials}</span>`;
 }
 
+function groupPhoto(slug, width, alt, hidden = false) {
+  const base = '/assets/images/equipo-avt-argentina-' + slug;
+  return `<img src="${base}.webp" srcset="${base}-520.webp 520w, ${base}.webp ${width}w"
+    sizes="(max-width: 767px) min(420px, 100vw - 36px), min(520px, 42vw)"
+    width="${width}" height="1280" alt="${alt}" decoding="async"${hidden ? ' aria-hidden="true" fetchpriority="low"' : ''}>`;
+}
+
 export function teamSection() {
   return `<section class="section surface-sage" id="quienes-somos" aria-labelledby="titulo-quienes-somos">
     <div class="container">
@@ -28,10 +35,8 @@ export function teamSection() {
         </div>
         <div class="team-photo" role="group" aria-roledescription="carrusel" aria-label="Fotos del equipo de AVT">
           <div class="team-slides" aria-atomic="true">
-            <img src="/assets/images/avt-equipo-casa-rosada.webp" width="866" height="1280"
-              alt="Tres integrantes del equipo de AVT frente a la Casa Rosada." decoding="async">
-            <img src="/assets/images/avt-equipo-encuentro.webp" width="960" height="1280"
-              alt="Cinco personas posan juntas. La mujer del centro sostiene un retrato de Kevin Sedano." decoding="async" aria-hidden="true">
+            ${groupPhoto('casa-rosada', 866, 'Tres integrantes del equipo de AVT frente a la Casa Rosada.')}
+            ${groupPhoto('recuerdo-kevin-sedano', 960, 'Cinco personas posan juntas. La mujer del centro sostiene un retrato de Kevin Sedano.', true)}
           </div>
           <div class="team-controls" hidden>
             <button type="button" data-playback aria-label="Pausar presentación"><i class="fa-solid fa-pause" aria-hidden="true"></i></button>

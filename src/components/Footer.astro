@@ -27,7 +27,7 @@ if (!modern) menus[0].items.splice(2, 0, ['Quiénes somos', 'nosotros/#quienes-s
         <h2>Contacto</h2>
         <a href={base + 'contacto/'}>Escribinos <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
         {modern ? <p>Email institucional<br/><span class="small-text">FPO · A confirmar</span></p> :
-          <p>Email institucional<br/><a href={'mailto:' + contactInfo.email}>{contactInfo.email}</a></p>}
+          <a href={'mailto:' + contactInfo.email}>{contactInfo.email}</a>}
       </div>
       <div class="footer-col">
         <h2>Encontranos</h2>

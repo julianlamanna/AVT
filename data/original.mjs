@@ -1,7 +1,7 @@
 // Contenido exclusivo de la propuesta original.
 export const contactInfo = {
   email: 'hola@avt.org.ar',
-  instagram: 'https://www.instagram.com/asovictimastransito/',
+  instagram: 'https://www.instagram.com/asocvictimastransito/',
 };
 
 export const highlights = [

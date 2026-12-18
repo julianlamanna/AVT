@@ -46,6 +46,32 @@
   .hero .lead { margin-block: 24px 30px; }
 }
 
+/* Las fichas mantienen los márgenes de la cabecera en todo el artículo. */
+.page-hero:has(+ article.container) :is(.article-header, h1, .lead),
+article.container > .prose { max-width: none; }
+
+.breadcrumb-nav ol {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 8px 17px;
+  border-radius: 20px;
+  background: var(--color-gray);
+  font-size: .875rem;
+  line-height: 1.75;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.breadcrumb-nav li { display: inline; }
+.breadcrumb-nav li + li::before { margin-inline: 10px; }
+.breadcrumb-nav a {
+  display: inline;
+  padding-block: 0;
+  text-decoration: none;
+  font-weight: 600;
+}
+.breadcrumb-nav a:is(:hover, :focus-visible) { font-weight: 800; }
+
 /* Destacados debajo de la portada */
 .featured-events { background: var(--color-bg-secondary); }
 .featured-events .container { display: grid; grid-template-columns: 1fr 1fr; padding-block: 34px; }
@@ -118,7 +144,7 @@
 .footer-col h2 { font-size: 17px; margin: 12px 0 18px; }
 .footer-col a { font-size: 15px; padding-block: 9px; }
 .footer-col p { font-size: 15px; margin: 16px 0 0; }
-.footer-col a[href^="mailto:"] { color: var(--color-text); font-weight: 700; overflow-wrap: anywhere; padding-top: 0; }
+.footer-col a[href^="mailto:"] { display: block; width: fit-content; color: var(--color-text); font-weight: 700; overflow-wrap: anywhere; }
 .footer-col .instagram-link { display: inline-flex; align-items: center; gap: 10px; }
 .instagram-link i { font-size: 24px; }
 .footer-bottom { font-size: 15px; padding-top: 36px; }
@@ -199,7 +225,5 @@
 @media (max-width: 389px) {
   .footer-top { grid-template-columns: 1fr; }
   .footer-col li { display: inline; margin-right: 16px; }
-  .hero .actions { gap: 14px; }
   .hero .button { padding-inline: 17px; gap: 14px; }
-  .hero .text-link { gap: 10px; }
 }

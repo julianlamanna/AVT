@@ -67,6 +67,22 @@ async function checkTeam(page, demo, navigate) {
   await page.clock.fastForward(7000);
   assert.equal(await photo(),second);
 }
+async function checkEventLayout(page) {
+  const header = await page.locator('.page-hero .container').boundingBox();
+  const facts = await page.locator('.event-facts').boundingBox();
+  assert.equal(facts.x, header.x);
+  assert.equal(facts.width, header.width);
+  const crumbs = await page.locator('.breadcrumb-nav a, .breadcrumb-nav [aria-current]').evaluateAll(items =>
+    items.map(item => {
+      const { y, height } = item.getBoundingClientRect();
+      return { center: y + height / 2, decoration: getComputedStyle(item).textDecorationLine };
+    }));
+  assert.equal(crumbs.length, 3);
+  for (const crumb of crumbs) {
+    assert.ok(Math.abs(crumb.center - crumbs[0].center) < 1, 'Alineación de la ruta de navegación');
+    assert.equal(crumb.decoration, 'none');
+  }
+}
 async function checkEdition(browser, demo) {
   const context = await browser.newContext({ viewport: {width:1440, height:900}, colorScheme:'dark' });
   const page = await context.newPage();
@@ -98,6 +114,15 @@ async function checkEdition(browser, demo) {
     assert.match(await current.textContent(), /01 \/ 03/);
     await page.getByRole('button', {name:'Foto anterior'}).click();
     assert.match(await current.textContent(), /03 \/ 03/);
+  } else {
+    const action = page.locator('.hero .actions a');
+    assert.equal(await action.count(), 1);
+    assert.equal((await action.textContent()).trim(), 'Conocé AVT');
+    assert.equal(await action.getAttribute('href'), '/demo-1/nosotros/');
+    const footer = page.locator('.site-footer');
+    assert.doesNotMatch(await footer.textContent(), /Email institucional/i);
+    assert.equal(await footer.locator('a[href="mailto:hola@avt.org.ar"]').innerText(), 'hola@avt.org.ar');
+    assert.equal(await footer.locator('.instagram-link').getAttribute('href'), 'https://www.instagram.com/asocvictimastransito/');
   }
   await page.setViewportSize({width:390,height:844});
   await page.locator('.menu-toggle').click();
@@ -140,12 +165,14 @@ async function checkEdition(browser, demo) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await navigate('');
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior),'auto');
-  const editionRoutes = demo === 'demo-1' ? [...routes, 'eventos/misa-triple-crimen-de-floresta/'] : routes;
+  const floresta = 'eventos/misa-triple-crimen-de-floresta/';
+  const editionRoutes = demo === 'demo-1' ? [...routes, floresta] : routes;
   for (const route of editionRoutes) {
     await navigate(route);
     await checkWidths(page);
     await page.setViewportSize({width:1440, height:900});
     await audit(page, 'light');
+    if (route === floresta) await checkEventLayout(page);
     await theme('dark');
     await audit(page, 'dark');
     await theme('light');
