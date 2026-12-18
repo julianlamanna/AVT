@@ -101,7 +101,10 @@ export async function deploy(files, env, request = fetch, report = console.log) 
         current.content.trim() !== files.get('index.html').toString().trim()) {
       throw new Error('El selector publicado no coincide con el paquete. No se modificó la caché.');
     }
-    const targets = [...covers, 'assets/css/style.css', 'assets/css/modern.css', 'assets/css/selector.css'];
+    const targets = [
+      ...covers, 'assets/css/style.css', 'assets/css/modern.css', 'assets/css/selector.css',
+      'demo-1/nosotros/index.html', 'assets/css/team.css', 'assets/js/team.js',
+    ];
     await Promise.all(targets.map(name => verify(name)));
     const stale = await Promise.all(targets.map(async name => {
       const res = await request(publicURL(name), { signal: AbortSignal.timeout(20000), redirect: 'error' });
@@ -212,8 +215,9 @@ export async function deploy(files, env, request = fetch, report = console.log) 
   }
   async function verify(name, versioned = true) {
     const url = publicURL(name);
-    if (versioned) url.searchParams.set('v', sha);
     for (let i = 0; i < 3; i++) {
+      // Una consulta al SHA antes de activar la entrega puede haber guardado la página anterior.
+      if (versioned) url.searchParams.set('v', sha + '-' + randomUUID());
       try {
         const res = await request(url, { signal: AbortSignal.timeout(20000), redirect: 'error' });
         if (res.ok && files.get(name).equals(Buffer.from(await res.arrayBuffer()))) return;

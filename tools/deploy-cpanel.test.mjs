@@ -112,21 +112,37 @@ test('Si no hay un traslado válido, conserva el sitio anterior', async () => {
   await assert.rejects(deploy(files, env, request, () => {}), /preparar el respaldo/);
   assert.deepEqual(new Map([...disk].filter(([key]) => !key.startsWith(home + '/.avt-'))), initial);
 });
+test('La verificación evita una copia guardada antes de activar el mismo commit', async () => {
+  const { request } = hosting();
+  const cached = async (url, options) => {
+    if (url.pathname === '/demo-1/nosotros/' && (!url.search || url.searchParams.get('v') === env.GITHUB_SHA)) {
+      return new Response(prior);
+    }
+    return request(url, options);
+  };
+  await deploy(files, env, cached, () => {});
+});
 test('El modo de caché verifica el origen y renueva una sola vez sin escribir archivos', async () => {
   const { disk, request } = hosting();
   await deploy(files, env, request, () => {});
   const before = new Map(disk);
   let clears = 0;
+  let stale;
   const cached = async (url, options) => {
     if (url.pathname === '/execute/NginxCaching/clear_cache') {
       clears++;
+      stale = null;
       return Response.json({status:1});
     }
-    if (!url.search && url.pathname === '/' && !clears) return new Response(prior);
+    if (!url.search && url.pathname === stale) return new Response(prior);
     return request(url, options);
   };
-  for (let i = 0; i < 2; i++) await deploy(files, { ...env, AVT_SOLO_CACHE: 'true' }, cached, () => {});
-  assert.equal(clears, 1);
+  for (const path of ['/', '/demo-1/nosotros/']) {
+    stale = path;
+    const beforeClear = clears;
+    for (let i = 0; i < 2; i++) await deploy(files, { ...env, AVT_SOLO_CACHE: 'true' }, cached, () => {});
+    assert.equal(clears, beforeClear + 1);
+  }
   assert.deepEqual(disk, before);
 });
 test('La revisión de caché se detiene ante una versión anterior o una cuenta compartida', async () => {
