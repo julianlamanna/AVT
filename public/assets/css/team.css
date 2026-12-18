@@ -20,20 +20,79 @@
   width: min(100%, 520px);
   justify-self: center;
 }
-.team-photo img { width: 100%; height: auto; border-radius: var(--radius-md); }
+.team-slides {
+  position: relative;
+  aspect-ratio: 7 / 10;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: #303030;
+}
+.team-slides img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 60% 50%;
+  transition: opacity .9s ease, filter .9s ease;
+}
+.team-slides img[aria-hidden="true"] { opacity: 0; filter: blur(5px); }
+.team-controls {
+  display: flex;
+  width: fit-content;
+  margin: 14px auto 0;
+  align-items: center;
+  border-radius: 99px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow);
+  padding: 3px;
+  font-size: .875rem;
+}
+.team-controls button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+}
+.team-controls button:hover { background: var(--color-sage); }
+.team-controls [data-playback] { background: var(--color-brand); color: #292c2a; }
+.team-controls [data-playback]:hover { background: var(--color-brand-hover); }
+.team-controls button:focus-visible { outline-offset: 0; }
+.team-count { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .team-roster { grid-area: roster; container-type: inline-size; }
 .team-roster dl { margin: 0; }
 .team-roster dl > div {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px 16px;
+  gap: 16px;
   border-top: 1px solid var(--color-border);
-  padding-block: 14px;
+  padding-block: 10px;
 }
-.team-roster dt { font: 400 clamp(1.2rem, 1.65vw, 1.5rem)/1.35 var(--font-display); }
+.team-roster dt {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font: 400 clamp(1.2rem, 1.65vw, 1.5rem)/1.35 var(--font-display);
+}
+.team-portrait {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #d5d8d6;
+  color: #505452;
+  font: 800 1rem/1 var(--font-body);
+}
+[data-theme='dark'] .team-portrait { background: #535353; color: #eee; }
 .team-roster dd {
   margin: 0;
   border-radius: 99px;
@@ -61,6 +120,16 @@
   .team-overview { grid-template-columns: 1fr; grid-template-areas: 'intro' 'photo' 'roster'; }
   .team-photo { max-width: 420px; }
 }
-@container (max-width: 26rem) {
-  .team-roster dl > div { flex-direction: column; align-items: flex-start; }
+@container (max-width: 32rem) {
+  .team-roster dl > div {
+    position: relative;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 3px;
+    min-height: 80px;
+    padding-left: 70px;
+  }
+  .team-portrait { position: absolute; left: 0; top: 50%; transform: translateY(-50%); }
+  .team-roster dd { background: none; padding: 0; font-weight: 700; color: var(--color-muted); }
 }

@@ -8,6 +8,12 @@ const team = [
   ['Silvia Fredes', 'Madres del Dolor'],
 ];
 
+function portrait(name, file) {
+  if (file) return `<img class="team-portrait" src="/assets/images/${file}" width="56" height="56" alt="">`;
+  const initials = name.split(' ').map(word => word[0]).join('');
+  return `<span class="team-portrait" aria-hidden="true">${initials}</span>`;
+}
+
 export function teamSection() {
   return `<section class="section surface-sage" id="quienes-somos" aria-labelledby="titulo-quienes-somos">
     <div class="container">
@@ -20,13 +26,23 @@ export function teamSection() {
           <h2 id="titulo-quienes-somos">Quiénes somos</h2>
           <p>Somos la <strong>Asociación de Víctimas de Tránsito de Argentina</strong>. Trabajamos para reducir los riesgos en calles y rutas, acompañar a las familias y construir una cultura de cuidado compartido.</p>
         </div>
-        <figure class="team-photo">
-          <img src="/assets/images/avt-equipo-casa-rosada.webp" width="866" height="1280"
-            alt="Tres integrantes del equipo de AVT frente a la Casa Rosada." decoding="async">
-        </figure>
+        <div class="team-photo" role="group" aria-roledescription="carrusel" aria-label="Fotos del equipo de AVT">
+          <div class="team-slides" aria-atomic="true">
+            <img src="/assets/images/avt-equipo-casa-rosada.webp" width="866" height="1280"
+              alt="Tres integrantes del equipo de AVT frente a la Casa Rosada." decoding="async">
+            <img src="/assets/images/avt-equipo-encuentro.webp" width="960" height="1280"
+              alt="Cinco personas posan juntas. La mujer del centro sostiene un retrato de Kevin Sedano." decoding="async" aria-hidden="true">
+          </div>
+          <div class="team-controls" hidden>
+            <button type="button" data-playback aria-label="Pausar presentación"><i class="fa-solid fa-pause" aria-hidden="true"></i></button>
+            <button type="button" data-step="-1" aria-label="Foto anterior"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+            <span class="team-count">1 / 2</span>
+            <button type="button" data-step="1" aria-label="Foto siguiente"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+          </div>
+        </div>
         <div class="team-roster" id="equipo">
           <h3>Nuestro equipo</h3>
-          <dl>${team.map(([name, role]) => `<div><dt>${name}</dt><dd>${role}</dd></div>`).join('')}</dl>
+          <dl>${team.map(([name, role, file]) => `<div><dt>${portrait(name, file)}${name}</dt><dd>${role}</dd></div>`).join('')}</dl>
         </div>
       </div>
       <div class="team-history" id="nuestra-historia">

@@ -35,6 +35,38 @@ async function checkWidths(page) {
     report.layouts++;
   }
 }
+async function checkTeam(page, demo, navigate) {
+  await navigate('nosotros/');
+  const carousel = page.locator('.team-photo');
+  if (demo === 'demo-2') return assert.equal(await carousel.count(),0);
+  assert.equal(await page.locator('.team-roster .team-portrait').count(),5);
+  assert.equal(await carousel.locator('img').count(),2);
+  const button = name => carousel.getByRole('button', {name});
+  const photo = () => carousel.locator('img:not([aria-hidden="true"])').getAttribute('src');
+  assert.ok(await button('Reproducir presentación').isVisible());
+
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.clock.install();
+  await page.reload();
+  await button('Pausar presentación').click();
+  const first = await photo();
+  assert.match(first, /casa-rosada/);
+  await page.clock.fastForward(7000);
+  assert.equal(await photo(),first);
+  await button('Foto siguiente').click();
+  const second = await photo();
+  assert.notEqual(second,first);
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await photo(),first);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await photo(),second);
+  await button('Foto anterior').click();
+  assert.equal(await photo(),first);
+  await button('Reproducir presentación').click();
+  await page.mouse.move(0,0);
+  await page.clock.fastForward(7000);
+  assert.equal(await photo(),second);
+}
 async function checkEdition(browser, demo) {
   const context = await browser.newContext({ viewport: {width:1440, height:900}, colorScheme:'dark' });
   const page = await context.newPage();
@@ -118,6 +150,7 @@ async function checkEdition(browser, demo) {
     await audit(page, 'dark');
     await theme('light');
   }
+  await checkTeam(page, demo, navigate);
   await context.close();
 }
 (async () => {
