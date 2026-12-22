@@ -1,17 +1,45 @@
 import { site } from '../data/content.mjs';
-
-const team = [
-  ['Viviam Perrone', 'Presidenta'],
-  ['Mónica Grillo', 'Secretaria'],
-  ['Natalio Nicodemo', 'Abogado en siniestros viales'],
-  ['Walter Gorbak', 'Licenciado en Criminalística'],
-  ['Silvia Fredes', 'Madres del Dolor'],
-];
+import { team } from '../data/original.mjs';
 
 function portrait(name, file) {
-  if (file) return `<img class="team-portrait" src="/assets/images/${file}" width="56" height="56" alt="">`;
+  if (file) return `<img class="team-portrait" src="/assets/images/nosotros/${file}" width="56" height="56" alt="" decoding="async">`;
   const initials = name.split(' ').map(word => word[0]).join('');
   return `<span class="team-portrait" aria-hidden="true">${initials}</span>`;
+}
+
+function teamMember({ name, role, photo, bio }, index) {
+  const id = 'perfil-' + index;
+  const avatar = portrait(name, photo);
+  return `<li>
+    <button class="team-member" type="button" data-bs-toggle="modal" data-bs-target="#${id}" aria-haspopup="dialog" aria-controls="${id}">
+      ${avatar}
+      <span>
+        <span class="team-name">${name}</span>
+        <span class="team-role">${role}</span>
+      </span>
+      <span class="team-link"><span>Ver perfil</span><i class="fa-solid fa-plus" aria-hidden="true"></i></span>
+    </button>
+    <div class="modal team-profile" id="${id}" tabindex="-1" aria-labelledby="${id}-nombre" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <span class="eyebrow">Nuestro equipo</span>
+            <button class="icon-button" type="button" data-bs-dismiss="modal" aria-label="Cerrar perfil"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          </div>
+          <div class="modal-body" tabindex="0">
+            <div class="team-identity">
+              ${avatar}
+              <div>
+                <h2 id="${id}-nombre">${name}</h2>
+                <p class="team-role">${role}</p>
+              </div>
+            </div>
+            ${bio.map(paragraph => `<p>${paragraph}</p>`).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+  </li>`;
 }
 
 function groupPhoto(slug, width, alt, hidden = false) {
@@ -47,7 +75,7 @@ export function teamSection() {
         </div>
         <div class="team-roster" id="equipo">
           <h3>Nuestro equipo</h3>
-          <dl>${team.map(([name, role, file]) => `<div><dt>${portrait(name, file)}${name}</dt><dd>${role}</dd></div>`).join('')}</dl>
+          <ul class="list-unstyled mb-0">${team.map(teamMember).join('')}</ul>
         </div>
       </div>
       <div class="team-history" id="nuestra-historia">

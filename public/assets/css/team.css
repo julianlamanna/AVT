@@ -65,20 +65,16 @@
 .team-count { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .team-roster { grid-area: roster; container-type: inline-size; }
-.team-roster dl { margin: 0; }
-.team-roster dl > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  border-top: 1px solid var(--color-border);
-  padding-block: 10px;
-}
-.team-roster dt {
+.team-roster li { border-top: 1px solid var(--color-border); }
+.team-member {
   display: flex;
   align-items: center;
   gap: 16px;
-  font: 400 clamp(1.2rem, 1.65vw, 1.5rem)/1.35 var(--font-display);
+  width: 100%;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  text-align: left;
 }
 .team-portrait {
   display: grid;
@@ -87,20 +83,89 @@
   width: 56px;
   height: 56px;
   border-radius: 50%;
+  outline: 2px solid var(--color-surface);
   object-fit: cover;
   background: #d5d8d6;
   color: #505452;
   font: 800 1rem/1 var(--font-body);
 }
 [data-theme='dark'] .team-portrait { background: #535353; color: #eee; }
-.team-roster dd {
-  margin: 0;
-  border-radius: 99px;
-  padding: 6px 15px;
-  background: var(--color-surface);
+.team-name {
+  display: block;
+  font: 400 clamp(1.2rem, 1.65vw, 1.5rem)/1.3 var(--font-display);
+}
+.team-role {
+  display: block;
+  margin: 3px 0 0;
+  color: var(--color-muted);
+  font-size: .9375rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.team-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  white-space: nowrap;
   font-size: .875rem;
   font-weight: 800;
-  line-height: 1.5;
+}
+.team-link i {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  transition: background .2s, color .2s;
+}
+.team-member:is(:hover, :focus-visible) .team-link i {
+  background: var(--color-brand);
+  color: #292c2a;
+}
+@container (max-width: 28rem) {
+  .team-member { gap: 12px; }
+  .team-portrait { width: 46px; height: 46px; font-size: .875rem; }
+  .team-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .team-role { font-size: .875rem; }
+}
+
+.team-profile {
+  --profile-pad: clamp(20px, 5vw, 40px);
+  --bs-modal-width: 600px;
+  --bs-modal-bg: var(--color-bg);
+  --bs-modal-color: var(--color-text);
+  --bs-modal-border-width: 0;
+  --bs-modal-border-radius: var(--radius-md);
+}
+.team-profile .modal-header {
+  justify-content: space-between;
+  padding: 18px 18px 0 var(--profile-pad);
+  border: 0;
+}
+.team-profile .eyebrow { margin: 0; }
+.team-profile .modal-body {
+  padding: 16px var(--profile-pad) var(--profile-pad);
+  font-size: clamp(1rem, 2vw, 1.125rem);
+  text-wrap: pretty;
+}
+.team-profile .modal-body:focus-visible { outline-offset: -6px; }
+.team-profile h2 { font-size: clamp(1.8rem, 5vw, 2.5rem); margin: 0; }
+.team-identity {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 3vw, 20px);
+  margin-bottom: 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--color-border);
+}
+.team-identity .team-portrait { width: clamp(56px, 16vw, 80px); height: auto; aspect-ratio: 1; }
+.team-identity .team-role { font-size: 1rem; margin: 6px 0 0; }
+.team-profile p:last-child { margin-bottom: 0; }
+@media (max-width: 420px) {
+  .team-identity { flex-direction: column; align-items: flex-start; }
 }
 
 .team-history {
@@ -119,17 +184,5 @@
 @media (max-width: 767px) {
   .team-overview { grid-template-columns: 1fr; grid-template-areas: 'intro' 'photo' 'roster'; }
   .team-photo { max-width: 420px; }
-}
-@container (max-width: 32rem) {
-  .team-roster dl > div {
-    position: relative;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 3px;
-    min-height: 80px;
-    padding-left: 70px;
-  }
-  .team-portrait { position: absolute; left: 0; top: 50%; transform: translateY(-50%); }
-  .team-roster dd { background: none; padding: 0; font-weight: 700; color: var(--color-muted); }
+  .back-top.over-team:not(:focus) { display: none; }
 }

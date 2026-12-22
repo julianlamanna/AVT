@@ -5,6 +5,7 @@ const photos = slides.querySelectorAll('img');
 const controls = document.querySelector('.team-controls');
 const playback = controls.querySelector('[data-playback]');
 const count = controls.querySelector('.team-count');
+const roster = document.querySelector('.team-roster');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let current = 0;
 let playing = !reducedMotion.matches;
@@ -13,7 +14,9 @@ let timer;
 
 function schedule() {
   clearTimeout(timer);
-  if (playing && inView && !document.hidden) timer = setTimeout(() => show(1), 6000);
+  if (playing && inView && !document.hidden && !roster.querySelector('.modal.show')) {
+    timer = setTimeout(() => show(1), 6000);
+  }
 }
 
 function show(step) {
@@ -47,6 +50,15 @@ reducedMotion.addEventListener('change', event => {
   if (event.matches) setPlaying(false);
 });
 document.addEventListener('visibilitychange', schedule);
+roster.addEventListener('shown.bs.modal', schedule);
+roster.addEventListener('hidden.bs.modal', schedule);
+
+// En celulares, el botón flotante puede tapar los controles de los perfiles.
+const backTop = document.querySelector('.back-top');
+new IntersectionObserver(([entry]) => {
+  backTop.classList.toggle('over-team', entry.isIntersecting);
+}).observe(roster);
+
 new IntersectionObserver(([entry]) => {
   inView = entry.intersectionRatio >= .25;
   schedule();

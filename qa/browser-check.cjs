@@ -39,7 +39,48 @@ async function checkTeam(page, demo, navigate) {
   await navigate('nosotros/');
   const carousel = page.locator('.team-photo');
   if (demo === 'demo-2') return assert.equal(await carousel.count(),0);
-  assert.equal(await page.locator('.team-roster .team-portrait').count(),5);
+  const members = page.locator('.team-member');
+  assert.equal(await members.count(), 5);
+  assert.equal(await members.locator('.team-portrait').count(), 5);
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  for (const member of await members.all()) {
+    const name = await member.locator('.team-name').innerText();
+    const role = await member.locator('.team-role').innerText();
+    const portrait = member.locator('.team-portrait');
+    const src = await portrait.getAttribute('src');
+    if (src) {
+      const slug = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replaceAll(' ', '-');
+      assert.equal(src, '/assets/images/nosotros/' + slug + '.webp');
+      await portrait.evaluate(img => img.decode());
+    } else {
+      assert.equal(await portrait.innerText(), name.split(' ').map(word => word[0]).join(''));
+    }
+    await member.focus();
+    await page.keyboard.press('Enter');
+    const profile = page.getByRole('dialog', { name, exact: true });
+    await profile.waitFor();
+    assert.equal(await profile.locator('.team-role').innerText(), role);
+    assert.equal(await profile.locator('.team-portrait').getAttribute('src'), src);
+    assert.ok(await profile.locator('.modal-body > p:last-child').innerText());
+    await page.keyboard.press('Escape');
+    assert.ok(await member.evaluate(el => el === document.activeElement));
+  }
+  await page.setViewportSize({width:320,height:568});
+  await members.last().scrollIntoViewIfNeeded();
+  await page.locator('.back-top i').waitFor({state:'hidden'});
+  await members.filter({hasText:'Walter Gorbak'}).click();
+  const dialog = page.getByRole('dialog');
+  await audit(page, 'perfil móvil');
+  const body = dialog.locator('.modal-body');
+  assert.ok(await body.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  assert.ok(await body.evaluate(el => el === document.activeElement));
+  await page.keyboard.press('End');
+  await page.waitForFunction(() => document.querySelector('.team-profile.show .modal-body').scrollTop > 0);
+  await dialog.getByRole('button', {name:'Cerrar perfil'}).click();
+  assert.equal(await dialog.count(), 0);
+  await page.setViewportSize({width:1440,height:900});
   assert.equal(await carousel.locator('img').count(),2);
   const button = name => carousel.getByRole('button', {name});
   const photo = () => carousel.locator('img:not([aria-hidden="true"])').getAttribute('src');
@@ -64,6 +105,10 @@ async function checkTeam(page, demo, navigate) {
   assert.equal(await photo(),first);
   await button('Reproducir presentación').click();
   await page.mouse.move(0,0);
+  await members.first().click();
+  await page.clock.fastForward(7000);
+  assert.equal(await photo(),first);
+  await page.mouse.click(10,10);
   await page.clock.fastForward(7000);
   assert.equal(await photo(),second);
 }
@@ -105,7 +150,8 @@ async function checkEdition(browser, demo) {
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
   await theme('light');
   const images = await page.locator('.documentary-photo img').evaluateAll(elements => elements.map(img => img.src.split('/').at(-1)));
-  for (const { file } of Object.values(manifest)) assert.ok(images.includes(file), file);
+  const otherPhoto = demo === 'demo-1' ? manifest['58.jpg'] : manifest['JUL_1292.JPG'];
+  for (const { file } of Object.values(manifest)) assert.equal(images.includes(file), file !== otherPhoto.file, file);
   if (demo === 'demo-2') {
     const current = page.locator('.gallery figure:visible figcaption');
     await page.getByRole('button', {name:'Foto siguiente'}).click();

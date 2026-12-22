@@ -51,8 +51,8 @@ const org = { '@context':'https://schema.org', '@type':'Organization', name:mode
     {modern ? <link rel="stylesheet" href="/assets/css/modern.css"/> : <>
       <link rel="stylesheet" href="/assets/css/demo-1.css?v=2"/>
       {route === 'nosotros/' && <>
-        <link rel="stylesheet" href="/assets/css/team.css?v=2"/>
-        <script is:inline type="module" src="/assets/js/team.js"></script>
+        <link rel="stylesheet" href="/assets/css/team.css?v=4"/>
+        <script is:inline type="module" src="/assets/js/team.js?v=3"></script>
       </>}
     </>}
     <script is:inline type="application/ld+json" set:html={JSON.stringify(org).replaceAll('<', '\\u003c')} />
