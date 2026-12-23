@@ -47,7 +47,7 @@ Para activar el correo, configurá `CONTACT_EMAIL` y `FROM_EMAIL` en el servidor
 
 La marca con bandera se adaptó del PDF provisto por AVT. La galería usa fotografías de la asociación. La imagen de la calle de la Demo 1 es una [ilustración conceptual generada con IA](qa/hero-prevencion-prompt.md). Las fotografías ilustrativas de Unsplash se identifican en `tools/download-assets.mjs`, incluida la [fotografía de Zaky Yuhda](https://unsplash.com/fr/photos/une-route-vide-entouree-darbres-et-dherbe-gSpeTgfr8oM).
 
-Los retratos de «Nuestro equipo» se guardan en `public/assets/images/nosotros/` como WebP cuadrados. Usá el nombre y el apellido en minúsculas, sin tildes y con guiones. Para sumar la foto de Mónica Grillo, guardá `monica-grillo.webp` y agregá `photo: 'monica-grillo.webp'` a su perfil en `data/original.mjs`. Mientras falte la foto, el listado y el modal muestran sus iniciales.
+Los retratos de «Nuestro equipo» se guardan en `public/assets/images/nosotros/` como WebP cuadrados. Usá el nombre y el apellido en minúsculas, sin tildes y con guiones, como en `monica-grillo.webp`. Indicá el nombre del archivo en el campo `photo` del perfil en `data/original.mjs`. Si se omite ese campo, el listado y la ficha muestran las iniciales.
 
 Las fotos de Viviam Perrone y Natalio Nicodemo provienen de las dos imágenes grupales de AVT que usa el carrusel. La de Walter Gorbak proviene de su CV. Para la demo se usó una [foto de Silvia Fredes durante su entrevista en Testimonios.ar](https://testimonios.ar/silvia-fredes-martina-esta-en-la-risa-de-los-ninos-que-vienen-a-esta-plaza/). Antes de la publicación definitiva, conviene confirmar el permiso de uso de esa foto o reemplazarla por un retrato de la asociación.
 

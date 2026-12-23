@@ -15,9 +15,10 @@ export const team = [
   },
   {
     name: 'Mónica Grillo',
-    role: 'Secretaria de Madres del Dolor',
+    photo: 'monica-grillo.webp',
+    role: 'Secretaria de la Asociación de Víctimas de Tránsito de Argentina',
     bio: [
-      'Desde la secretaría, colabora con el equipo de Madres del Dolor para que las víctimas y sus familias conozcan sus derechos y sepan a quién recurrir.',
+      'Desde la secretaría de AVT, colabora con el equipo para que las víctimas de tránsito y sus familias conozcan sus derechos y sepan a quién recurrir.',
     ],
   },
   {
