@@ -68,6 +68,7 @@ export async function deploy(files, env, request = fetch, report = console.log, 
   const readOnly = env.AVT_READ_ONLY === 'true';
   const branch = production ? 'main' : 'dev';
   const host = production ? 'avt.org.ar' : 'dev.avt.org.ar';
+  const refresh = production && env.AVT_CONFIRM === 'renovar-cache-avt.org.ar';
   const panel = 'https://' + host + ':2083';
   const covers = production ? productionCovers : devCovers;
   if (GITHUB_REPOSITORY !== 'julianlamanna/AVT' || GITHUB_REF !== 'refs/heads/' + branch || !/^[a-f0-9]{40}$/.test(sha)) {
@@ -79,8 +80,8 @@ export async function deploy(files, env, request = fetch, report = console.log, 
   if (readOnly && (!production || files != null || env.AVT_CONFIRM || env.AVT_SOLO_CACHE === 'true')) {
     throw new Error('La prueba de solo lectura requiere producción sin paquete, confirmación de publicación ni purga.');
   }
-  if (production && (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || (!readOnly && env.AVT_CONFIRM !== host) || env.AVT_SOLO_CACHE === 'true')) {
-    throw new Error('Producción requiere una ejecución manual con confirmación de avt.org.ar y sin purga de caché.');
+  if (production && (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || (!readOnly && !refresh && env.AVT_CONFIRM !== host) || env.AVT_SOLO_CACHE === 'true')) {
+    throw new Error('Producción requiere una ejecución manual con confirmación explícita de la operación.');
   }
   if (!user || !/^[a-z0-9_-]+$/.test(user) || !token || token.trim() !== token || /[\r\n]/.test(token)) {
     throw new Error(production ? 'Revisá AVT_PROD_CPANEL_USERNAME y AVT_PROD_CPANEL_TOKEN en production.' : 'Configurá los secretos CPANEL_USERNAME y AVT_ACTIONS.');
@@ -88,7 +89,7 @@ export async function deploy(files, env, request = fetch, report = console.log, 
   if (!readOnly) validatePackage(files, target);
   const recipient = env.AVT_PROD_CONTACT_EMAIL;
   const mailMarker = "const AVT_MAIL_FILE = '';";
-  if (production && !readOnly) {
+  if (production && !readOnly && !refresh) {
     if (!recipient || recipient.length > 254 || !/^[a-z\d._%+-]+@[\w.-]+\.[a-z]{2,}$/i.test(recipient) || /\.invalid$/i.test(recipient)) {
       throw new Error('Revisá AVT_PROD_CONTACT_EMAIL en production.');
     }
@@ -97,6 +98,7 @@ export async function deploy(files, env, request = fetch, report = console.log, 
 
   async function call(path, params, body) {
     if (readOnly && (body || !readEndpoints.has(path))) throw new Error('Operación no permitida en modo de solo lectura.');
+    if (refresh && (body || (!readEndpoints.has(path) && path !== '/execute/NginxCaching/clear_cache'))) throw new Error('Operación no permitida al revisar la caché.');
     const url = new URL(path, panel);
     url.search = new URLSearchParams(params);
     // Los errores de red y de JSON pueden incluir rutas de la cuenta o partes de la respuesta.
@@ -237,7 +239,7 @@ export async function deploy(files, env, request = fetch, report = console.log, 
       throw new Error('La portada o las carpetas de la raíz compartida cambiaron. No se modificó el servidor.');
     }
     scopedConfig(previousRules, release, new Map());
-    if (readOnly) {
+    if (readOnly || refresh) {
       const active = previousRules.match(/^RewriteRule \S+ (avt-site-[a-f0-9-]{36})\/index\.html \[END\]$/m)?.[1];
       if (active && existing.get(active) === 'dir') {
         const contents = await list(root + '/' + active);
@@ -247,7 +249,7 @@ export async function deploy(files, env, request = fetch, report = console.log, 
         report('Versión aislada activa en avt.org.ar y www. Portada anterior de los alias intacta.');
       } else {
         report('No hay una versión aislada activa. La portada anterior sigue en la raíz.');
-        if (active || env.AVT_REQUIRE_ACTIVE === 'true') throw new Error('No se encontró la versión activa de AVT.');
+        if (active || refresh || env.AVT_REQUIRE_ACTIVE === 'true') throw new Error('No se encontró la versión activa de AVT.');
       }
     }
     report('Se conservarán la portada original y los alias. Solo avt.org.ar y www usarán la versión aislada.');
@@ -273,6 +275,34 @@ export async function deploy(files, env, request = fetch, report = console.log, 
   if (readOnly) {
     report(firstInstall ? 'Raíz disponible para la primera instalación.' : 'Portada anterior de AVT reconocida.');
     report('Prueba de solo lectura terminada. No se subieron ni movieron archivos y no se purgó la caché.');
+    return;
+  }
+
+  if (refresh) {
+    if (!isolated) throw new Error('La renovación requiere la configuración de alias verificada de AVT.');
+    const expected = files.get('index.html');
+    async function matches(hostname, versioned) {
+      const url = new URL('https://' + hostname + '/');
+      if (versioned) url.searchParams.set('v', randomUUID());
+      const res = await request(url, { signal: AbortSignal.timeout(20000), redirect: hostname === host ? 'error' : 'manual' });
+      if (hostname !== host && [301, 302, 307, 308].includes(res.status) &&
+          /^https:\/\/avt\.org\.ar\/?(?:\?.*)?$/i.test(res.headers.get('location'))) return true;
+      if (res.status !== 200) throw new Error('La portada no respondió correctamente. HTTP ' + res.status);
+      return expected.equals(Buffer.from(await res.arrayBuffer()));
+    }
+    const www = 'www.' + host;
+    if (!await matches(host, true) || !await matches(www, true)) throw new Error('El origen no coincide con el paquete. No se modificó la caché.');
+    report('Origen verificado en el dominio principal y www.');
+    if (!await matches(host, false) || !await matches(www, false)) {
+      await api('NginxCaching/clear_cache', {});
+      report('Caché de la cuenta renovada una vez sin modificar archivos.');
+      if (request === fetch) await delay(2500);
+    } else report('La caché ya está actualizada. No hizo falta renovarla.');
+    if (!await matches(host, false) || !await matches(www, false)) throw new Error('La portada sin parámetros sigue desactualizada.');
+    await verify('contacto/index.html', false);
+    const after = await api('Fileman/get_file_content', { dir: root, file: 'index.html' });
+    if (after.content !== current.content) throw new Error('La portada de los alias cambió.');
+    report('Ambas portadas y contacto verificados sin parámetros. Portada anterior de los alias intacta.');
     return;
   }
 

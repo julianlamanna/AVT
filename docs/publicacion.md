@@ -43,6 +43,10 @@ Si la autenticación falla, revisá las credenciales y la vigencia del token. Si
 
 En el flujo de producción de `main`, escribí `avt.org.ar` y marcá `solo_verificar`. El flujo revisa por lectura qué versión está activa, compara archivos públicos con el paquete de ese commit por HTTPS y controla las direcciones sin parámetros. No instala archivos ni cambia reglas de Apache. La casilla `probar_formulario` solicita un envío real si las comprobaciones pasan. Dejala vacía si solo necesitás diagnosticar el estado del sitio.
 
+### Renovar únicamente la caché de la cuenta
+
+Con autorización para vaciar las copias temporales de toda la cuenta, podés escribir `renovar-cache-avt.org.ar` en `confirmar`. Esta operación independiente valida el origen y la versión activa. Si las portadas sin parámetros están desactualizadas, solicita una renovación a NGINX. Después comprueba el dominio principal, www, contacto y la portada conservada de los otros alias. No reinstala archivos ni envía correo aunque se marque la opción de prueba.
+
 ## Desarrollo en dev.avt.org.ar
 
 La rama `dev` alimenta la [demo de AVT](https://dev.avt.org.ar/). El [flujo de desarrollo](../.github/workflows/avt.yml) compila el selector y las dos propuestas con `npm run build:demos` y conserva el paquete durante 14 días. Las demos tienen bloqueada la indexación.

@@ -221,6 +221,23 @@ if (production) {
         assert.match(disk.get(root + '/' + folder + '/.htaccess').toString(), /RewriteRule \^ - \[F,L\]/);
         assert.ok([...disk.keys()].some(key => key.endsWith('/previous/.htaccess')));
       }
+      const snapshot = new Map(disk);
+      let clears = 0;
+      const cached = async (url, options) => {
+        if (url.pathname === '/execute/NginxCaching/clear_cache') {
+          clears++;
+          return Response.json({ status: 1 });
+        }
+        if (!url.port && url.hostname === host && url.pathname === '/' && !url.search && !clears) return new Response(original);
+        return request(url, options);
+      };
+      const refresh = { ...env, AVT_CONFIRM: 'renovar-cache-avt.org.ar', AVT_PROD_CONTACT_EMAIL: undefined };
+      await assert.rejects(deploy(null, { ...check, AVT_CONFIRM: refresh.AVT_CONFIRM }, cached, () => {}, policy), /solo lectura/);
+      await assert.rejects(deploy(files, refresh, (url, options) => url.port ? cached(url, options) : new Response(original), () => {}, policy), /origen no coincide/);
+      assert.equal(clears, 0);
+      for (let i = 0; i < 2; i++) await deploy(files, refresh, cached, () => {}, policy);
+      assert.equal(clears, 1);
+      assert.deepEqual(disk, snapshot);
     }
   });
 
