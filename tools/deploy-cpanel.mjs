@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -7,6 +7,7 @@ const devCovers = ['demo-1/index.html', 'demo-2/index.html', 'index.html'];
 const config = ['.htaccess', 'contact.php'];
 const sections = ['casos', 'contacto', 'eventos', 'nosotros', 'notas', 'prevencion', 'privacidad', 'terminos'];
 const productionCovers = ['index.html', ...sections.map(name => name + '/index.html')];
+const fingerprint = value => createHash('sha256').update(value).digest('hex');
 // cPanel también admite operaciones de escritura por GET. Se restringen por función.
 const readEndpoints = new Set([
   '/execute/DomainInfo/domains_data', '/execute/Fileman/list_files', '/execute/Fileman/get_file_content',
@@ -179,7 +180,10 @@ export async function deploy(files, env, request = fetch, report = console.log) 
       shared.push(label);
     }
   }
-  if (readOnly && shared.length) report('Conflictos del dominio sin divulgar nombres: ' + shared.join(', ') + '.');
+  if (readOnly && shared.length && site) {
+    report('Conflictos del dominio sin divulgar nombres: ' + shared.join(', ') + '.');
+    report('Huella de los alias del dominio: ' + fingerprint(JSON.stringify([...new Set(aliases(site))].sort())));
+  }
   if (!/^\/home\d*\/[\w-]+$/.test(home) || posix.basename(home) !== user || site.documentroot !== root) {
     throw new Error('No se pudo confirmar el directorio exclusivo de ' + host + '. Revisá la cuenta y la raíz en Dominios.');
   }
@@ -195,10 +199,6 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     report(existing.has('contact.php') ? 'Existe contact.php. Se validará su procedencia.' : 'No existe contact.php.');
   }
   const managed = [...sections, 'assets', '_astro'];
-  if (shared.length) {
-    if (!existing.has('index.html') && !existing.has('index.php') && !managed.some(name => existing.has(name))) report('No se detectó una portada ni carpetas del sitio.');
-    throw new Error(conflict);
-  }
   for (const name of [...managed, ...config, 'demo-1', 'demo-2', 'index.html']) {
     const expected = name.includes('.') ? 'file' : 'dir';
     if (existing.has(name) && existing.get(name) !== expected) throw new Error('Tipo inesperado en el destino: ' + name);
@@ -209,6 +209,10 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     }
     if (existing.has('.htaccess')) {
       const { content } = await api('Fileman/get_file_content', { dir: root, file: '.htaccess' });
+      if (readOnly && typeof content === 'string') {
+        const rules = ['RewriteRule', 'RewriteCond', 'Redirect', 'DirectoryIndex', 'Deny', 'Require', 'AddHandler', 'SetHandler', 'GeoIP'].filter(name => new RegExp('^\\s*' + name, 'im').test(content));
+        report('Directivas detectadas sin valores: ' + (rules.join(', ') || 'ninguna de las consultadas') + '.');
+      }
       if (typeof content !== 'string' || /noindex/i.test(content)) throw new Error('Revisá el .htaccess de producción antes de publicar.');
     }
     if (existing.has('contact.php')) {
@@ -223,6 +227,13 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     : { content: '' };
   const firstInstall = production && !existing.has('index.html') && !managed.some(name => existing.has(name));
   const knownSite = current.content?.includes('AVT') && current.content.includes('https://' + host + '/');
+  if (readOnly && existing.has('index.html') && typeof current.content === 'string') {
+    const html = current.content;
+    const flags = ['AVT', 'avt.org.ar', 'Tránsito', 'Víctimas', 'Nuthost', 'ServidoraWeb', 'cPanel', 'en construcción', 'próximamente', 'en desarrollo', 'coming soon', '<form', 'wordpress'].filter(word => html.toLowerCase().includes(word.toLowerCase()));
+    report('Huella de la portada previa: ' + fingerprint(html));
+    report('Indicadores de portada (' + Buffer.byteLength(html) + ' bytes): ' + (flags.join(', ') || 'sin coincidencias') + '.');
+  }
+  if (shared.length) throw new Error(conflict);
   const knownSelector = !production && current.content?.includes('AVT') && current.content.includes('demo-1/') && current.content.includes('demo-2/');
   if (!firstInstall && !knownSite && !knownSelector) {
     if (readOnly && existing.has('index.html')) {
