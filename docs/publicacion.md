@@ -22,16 +22,21 @@ Las 20 rutas públicas incluyen la portada en `/`, ocho secciones, nueve notas y
 
 En **Actions → AVT · Producción → Run workflow**, seleccioná `main`, dejá el campo `confirmar` vacío y la casilla `probar_formulario` desmarcada. Ejecutá el flujo y revisá el resultado de la comprobación de cPanel.
 
-La prueba autentica la cuenta por HTTPS en `avt.org.ar:2083` y consulta la configuración del dominio y los archivos de la raíz. Comprueba que el destino sea `~/public_html/`, que esté reservado para AVT y que pueda instalarse la portada. No sube ni mueve archivos, no purga cachés y no envía correos. Una lectura exitosa acredita el acceso de consulta. Los permisos de escritura y la entrega del correo se comprueban por separado.
+La prueba autentica la cuenta por HTTPS en `avt.org.ar:2083` y consulta la configuración del dominio, sus alias y los archivos de la raíz. Comprueba que el destino sea `~/public_html/` y revisa si puede instalarse el sitio. No sube ni mueve archivos, no purga cachés y no envía correos. Una lectura exitosa acredita el acceso de consulta. Los permisos de escritura y la entrega del correo se comprueban por separado.
 
-Si la autenticación falla, revisá las credenciales y la vigencia del token. Si la cuenta se autentica pero el destino se rechaza, revisá en cPanel las raíces compartidas o anidadas, los alias y los archivos existentes. El flujo admite `www.avt.org.ar` y los alias de servicio de cPanel del propio dominio y se detiene ante una portada ajena, otro índice incompatible, carpetas de demos o un `.htaccess` con `noindex`. La instalación inicial admite una raíz sin `index.html` si las carpetas gestionadas están libres. No borres archivos para forzar la validación.
+Si la autenticación falla, revisá las credenciales y la vigencia del token. Si la cuenta se autentica pero el destino se rechaza, revisá en cPanel las raíces compartidas o anidadas, los alias, los índices y las reglas de `.htaccess`. No borres archivos para forzar la validación.
+
+### Cómo se sirve el sitio
+
+- **Raíz con alias.** Cada versión ocupa una carpeta propia en `~/public_html/avt-site-<uuid>/`. El flujo conserva `~/public_html/index.html` y las reglas originales de `~/public_html/.htaccess`. Agrega reglas que sirven las rutas del paquete únicamente cuando el dominio solicitado es `avt.org.ar` o `www.avt.org.ar`. La reescritura es interna. El navegador sigue mostrando rutas como `/notas/` y `/contact.php`. Los demás alias conservan su portada y sus reglas anteriores.
+- **Raíz exclusiva.** Si la raíz está libre, el flujo puede instalar el paquete directamente en `~/public_html/`. La primera instalación requiere que estén libres `index.html` y las carpetas gestionadas. En las actualizaciones, el flujo verifica que la portada sea de AVT antes de reemplazarla.
 
 ### Publicar y verificar el formulario
 
 1. Prepará un respaldo independiente antes del primer lanzamiento. En **Actions → AVT · Producción → Run workflow**, elegí `main` y escribí exactamente `avt.org.ar` en `confirmar`.
 2. Si querés probar el correo, marcá `probar_formulario`. Iniciá la ejecución. El flujo repite la comprobación de solo lectura antes de publicar y verifica que el commit siga siendo el último de `main`.
 3. La ejecución confirmada guarda el paquete validado durante 14 días, incluido `.htaccess`. El despliegue prepara los archivos fuera de la raíz web y respalda los elementos reemplazados en `~/.avt-…/previous/`. La dirección de destino del formulario se configura en `~/.avt-mail/`, fuera de `public_html`. El remitente es `hola@avt.org.ar`.
-4. El script cambia la portada al final y comprueba por HTTPS las páginas y los recursos con una consulta de versión. Si la instalación falla, intenta revertir los traslados. Producción conserva `.well-known` y las carpetas ajenas al sitio y no purga la caché de la cuenta. Al terminar, comprobá también las URL sin parámetros.
+4. Para activar la versión, el flujo actualiza `.htaccess` en la raíz con alias o cambia la portada al final en la raíz exclusiva. Luego comprueba por HTTPS las páginas y los recursos con una consulta de versión. Si la instalación falla, intenta revertir los cambios. Producción conserva `.well-known` y las carpetas ajenas al sitio y no purga la caché de la cuenta. Al terminar, abrí [avt.org.ar](https://avt.org.ar/) y [www.avt.org.ar](https://www.avt.org.ar/) sin parámetros. Comprobá también que los otros alias mantengan su portada.
 5. Si marcaste `probar_formulario`, el flujo realiza un solo envío de prueba tras publicar. Verificá por separado la bandeja de entrada y la carpeta de correo no deseado de la casilla configurada. La aceptación del envío por PHP no garantiza la entrega. Si falta el mensaje, revisá la configuración del correo y los registros del hosting antes de repetir la prueba.
 
 ## Desarrollo en dev.avt.org.ar
@@ -52,8 +57,18 @@ Si la dirección corta sigue mostrando una portada anterior, en el flujo manual 
 
 ## Respaldo y recuperación
 
+El registro de publicación indica la carpeta privada de respaldo de cada ejecución. Si se interrumpe una instalación, activá **Mostrar archivos ocultos** en el administrador de archivos de cPanel y revisá `previous/` y `next/` antes de intervenir.
+
+### Producción con alias
+
+1. Dejá `index.html` y las carpetas de las versiones en `~/public_html/`. Conservá también el archivo de correo de la versión anterior en `~/.avt-mail/`.
+2. Guardá una copia privada del `.htaccess` actual y restaurá `previous/.htaccess` como `~/public_html/.htaccess`. Las reglas restauradas vuelven a dirigir las solicitudes a la carpeta anterior. Si era la primera instalación, se recupera el comportamiento original de la raíz.
+3. Verificá ambos dominios de AVT y la portada de los otros alias.
+
+### Producción con raíz exclusiva y desarrollo
+
 El flujo de desarrollo usa HTTPS en `dev.avt.org.ar:2083`. Antes de subir archivos confirma que cPanel asigna al subdominio una carpeta propia en `~/dev.avt.org.ar` y reconoce la portada de AVT. Si la configuración difiere, la publicación se detiene. El flujo mantiene `.well-known`, `.htaccess` y `contact.php` existentes.
 
-La versión se prepara fuera del sitio. Los elementos reemplazados se guardan en `~/.avt-…/previous/`. El registro del paso de publicación indica el nombre exacto. En desarrollo, tras comprobar por HTTPS las páginas y los recursos, el primer despliegue mueve a ese mismo respaldo las carpetas antiguas de AVT. Si una operación falla, el flujo intenta revertir los traslados.
+La versión se prepara fuera del sitio. Los elementos reemplazados se guardan en `~/.avt-…/previous/`. En desarrollo, tras comprobar por HTTPS las páginas y los recursos, el primer despliegue mueve a ese mismo respaldo las carpetas antiguas de AVT. Si una operación falla, el flujo intenta revertir los traslados.
 
-Ante una interrupción, activá **Mostrar archivos ocultos** en el administrador de archivos de cPanel. Revisá `previous/` y `next/`. Si hay que restaurar la carpeta anterior, apartá primero los archivos nuevos a una carpeta privada y devolvé los elementos respaldados a la raíz correspondiente (`~/dev.avt.org.ar/` o `~/public_html/`), excepto `commit.txt` y `ready.txt`. Conservá los archivos de configuración y las carpetas ajenas al sitio. Los respaldos privados permanecen en la cuenta hasta que decidas retirarlos.
+Para restaurar la versión anterior, apartá primero los archivos nuevos en una carpeta privada y devolvé los elementos respaldados a la raíz correspondiente (`~/dev.avt.org.ar/` o `~/public_html/`), excepto `commit.txt` y `ready.txt`. Conservá los archivos de configuración y las carpetas ajenas al sitio. Los respaldos privados permanecen en la cuenta hasta que decidas retirarlos.

@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { aliasSignature, fingerprint, scopedConfig, sharedRoot } from './production-routing.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -7,7 +8,6 @@ const devCovers = ['demo-1/index.html', 'demo-2/index.html', 'index.html'];
 const config = ['.htaccess', 'contact.php'];
 const sections = ['casos', 'contacto', 'eventos', 'nosotros', 'notas', 'prevencion', 'privacidad', 'terminos'];
 const productionCovers = ['index.html', ...sections.map(name => name + '/index.html')];
-const fingerprint = value => createHash('sha256').update(value).digest('hex');
 // cPanel también admite operaciones de escritura por GET. Se restringen por función.
 const readEndpoints = new Set([
   '/execute/DomainInfo/domains_data', '/execute/Fileman/list_files', '/execute/Fileman/get_file_content',
@@ -62,7 +62,7 @@ export function readPackage(dir, target = 'dev') {
   return files;
 }
 
-export async function deploy(files, env, request = fetch, report = console.log) {
+export async function deploy(files, env, request = fetch, report = console.log, reviewed = sharedRoot) {
   const { CPANEL_USERNAME: user, AVT_ACTIONS: token, GITHUB_REPOSITORY, GITHUB_REF, GITHUB_SHA: sha, AVT_TARGET: target = 'dev' } = env;
   const production = target === 'production';
   const readOnly = env.AVT_READ_ONLY === 'true';
@@ -149,6 +149,7 @@ export async function deploy(files, env, request = fetch, report = console.log) 
   // Se informa la clase de alias, nunca su nombre. Un alias desconocido sigue bloqueando la publicación.
   const allowed = [host, 'www.' + host];
   const aliases = row => String(row.serveralias || '').toLowerCase().split(/[\s,]+/).filter(Boolean).map(a => a.replace(/\.$/, ''));
+  const isolated = production && site && aliasSignature(aliases(site)) === reviewed.aliases;
   const service = alias => /^(?:mail|webmail|cpanel|webdisk|cpcontacts|cpcalendars|autodiscover|whm|ftp)\.avt\.org\.ar$/.test(alias);
   const shared = [];
   for (const row of domains) {
@@ -170,6 +171,7 @@ export async function deploy(files, env, request = fetch, report = console.log) 
         if (readOnly) report('Alias de servicio propio de AVT reconocido.');
         continue;
       }
+      if (isolated && row === site && /^[a-z0-9.-]+$/.test(alias) && alias !== 'dev.avt.org.ar') continue;
       const label = alias === 'dev.avt.org.ar' ? 'alias de desarrollo'
         : alias.startsWith('*.') ? 'alias comodín'
         : alias.endsWith('.avt.org.ar') ? 'otro subdominio de AVT'
@@ -182,7 +184,7 @@ export async function deploy(files, env, request = fetch, report = console.log) 
   }
   if (readOnly && shared.length && site) {
     report('Conflictos del dominio sin divulgar nombres: ' + shared.join(', ') + '.');
-    report('Huella de los alias del dominio: ' + fingerprint(JSON.stringify([...new Set(aliases(site))].sort())));
+    report('Huella de los alias del dominio: ' + aliasSignature(aliases(site)));
   }
   if (!/^\/home\d*\/[\w-]+$/.test(home) || posix.basename(home) !== user || site.documentroot !== root) {
     throw new Error('No se pudo confirmar el directorio exclusivo de ' + host + '. Revisá la cuenta y la raíz en Dominios.');
@@ -199,6 +201,7 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     report(existing.has('contact.php') ? 'Existe contact.php. Se validará su procedencia.' : 'No existe contact.php.');
   }
   const managed = [...sections, 'assets', '_astro'];
+  let previousRules;
   for (const name of [...managed, ...config, 'demo-1', 'demo-2', 'index.html']) {
     const expected = name.includes('.') ? 'file' : 'dir';
     if (existing.has(name) && existing.get(name) !== expected) throw new Error('Tipo inesperado en el destino: ' + name);
@@ -214,6 +217,7 @@ export async function deploy(files, env, request = fetch, report = console.log) 
         report('Directivas detectadas sin valores: ' + (rules.join(', ') || 'ninguna de las consultadas') + '.');
       }
       if (typeof content !== 'string' || /noindex/i.test(content)) throw new Error('Revisá el .htaccess de producción antes de publicar.');
+      previousRules = content;
     }
     if (existing.has('contact.php')) {
       const { content } = await api('Fileman/get_file_content', { dir: root, file: 'contact.php' });
@@ -226,6 +230,15 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     ? await api('Fileman/get_file_content', { dir: root, file: 'index.html' })
     : { content: '' };
   const firstInstall = production && !existing.has('index.html') && !managed.some(name => existing.has(name));
+  const release = isolated ? 'avt-site-' + randomUUID() : 'next';
+  if (isolated) {
+    if (typeof previousRules !== 'string' || typeof current.content !== 'string' || fingerprint(current.content) !== reviewed.index ||
+        existing.has(release) || existing.has('contact.php') || managed.some(name => existing.has(name))) {
+      throw new Error('La portada o las carpetas de la raíz compartida cambiaron. No se modificó el servidor.');
+    }
+    scopedConfig(previousRules, release, new Map());
+    report('Se conservarán la portada original y los alias. Solo avt.org.ar y www usarán la versión aislada.');
+  }
   const knownSite = current.content?.includes('AVT') && current.content.includes('https://' + host + '/');
   if (readOnly && existing.has('index.html') && typeof current.content === 'string') {
     const html = current.content;
@@ -235,7 +248,7 @@ export async function deploy(files, env, request = fetch, report = console.log) 
   }
   if (shared.length) throw new Error(conflict);
   const knownSelector = !production && current.content?.includes('AVT') && current.content.includes('demo-1/') && current.content.includes('demo-2/');
-  if (!firstInstall && !knownSite && !knownSelector) {
+  if (!isolated && !firstInstall && !knownSite && !knownSelector) {
     if (readOnly && existing.has('index.html')) {
       const placeholder = /cgi-sys\/defaultwebpage\.cgi|default web site page|future home of something quite cool|(?:sitio|dominio).{0,40}(?:en construcci[oó]n|alojado en|en preparaci[oó]n)|(?:nuthost|servidoraweb).{0,60}(?:bienvenido|p[aá]gina por defecto)/i;
       report(placeholder.test(current.content)
@@ -282,7 +295,7 @@ export async function deploy(files, env, request = fetch, report = console.log) 
 
   const run = '.avt-' + sha.slice(0, 8) + '-' + randomUUID();
   const work = home + '/' + run;
-  const next = work + '/next';
+  const next = work + '/' + release;
   const backup = work + '/previous';
   report('Respaldo privado de esta operación en ~/' + run + '/previous/');
   // upload_files crea su destino. Preparamos cada nivel en orden sin asumir creación recursiva.
@@ -351,13 +364,16 @@ export async function deploy(files, env, request = fetch, report = console.log) 
   if (production) {
     const mailFile = randomUUID() + '.txt';
     await upload(home + '/.avt-mail', [[mailFile, recipient]]);
-    const php = files.get('contact.php').toString().replace(mailMarker, "const AVT_MAIL_FILE = '" + mailFile + "';");
+    const php = files.get('contact.php').toString().replace(mailMarker, "const AVT_MAIL_FILE = '" + mailFile + "';")
+      .replace('const AVT_ISOLATED = false;', 'const AVT_ISOLATED = ' + Boolean(isolated) + ';');
     files = new Map(files).set('contact.php', Buffer.from(php));
+    // Las peticiones internas ya terminaron con [END]. Denegar el acceso por el nombre de la carpeta.
+    if (isolated) files.set('.htaccess', Buffer.from(files.get('.htaccess').toString() + '\nRewriteEngine On\nRewriteRule ^ - [F,L]\n'));
   }
   const folders = new Map([['.', []]]);
   const replace = new Set();
   for (const [name, content] of files) {
-    if (config.includes(name) && existing.has(name) && !(production && name === 'contact.php')) continue;
+    if (!isolated && config.includes(name) && existing.has(name) && !(production && name === 'contact.php')) continue;
     const dir = posix.dirname(name);
     for (let parent = dir; !folders.has(parent); parent = posix.dirname(parent)) {
       folders.set(parent, []);
@@ -396,6 +412,19 @@ export async function deploy(files, env, request = fetch, report = console.log) 
 
   // La portada se cambia al final. Los archivos ajenos quedan intactos.
   const undo = [];
+  const routing = work + '/routing';
+  if (isolated) {
+    const rules = scopedConfig(previousRules, release, files);
+    await upload(routing, [['.htaccess', rules]]);
+    const read = async (dir, file) => (await api('Fileman/get_file_content', { dir, file })).content;
+    const latest = await api('DomainInfo/domains_data', { format: 'list' });
+    if (JSON.stringify(latest.map(row => [row.domain, row.documentroot, row.serveralias]).sort()) !==
+        JSON.stringify(domains.map(row => [row.domain, row.documentroot, row.serveralias]).sort()) ||
+        await read(routing, '.htaccess') !== rules || await read(root, '.htaccess') !== previousRules ||
+        await read(root, 'index.html') !== current.content) {
+      throw new Error('Cambió el destino o no se pudo validar la configuración aislada.');
+    }
+  }
   async function transfer(from, to, name) {
     try {
       await move(from, to, name);
@@ -407,15 +436,32 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     undo.push([to, from, name]);
   }
   try {
-    replace.delete('index.html');
-    for (const name of [...replace, 'index.html']) {
-      if (existing.has(name)) await transfer(root, backup, name);
-      await transfer(next, root, name);
+    if (isolated) {
+      await transfer(work, root, release);
+      await transfer(root, backup, '.htaccess');
+      await transfer(routing, root, '.htaccess');
+    } else {
+      replace.delete('index.html');
+      for (const name of [...replace, 'index.html']) {
+        if (existing.has(name)) await transfer(root, backup, name);
+        await transfer(next, root, name);
+      }
     }
     await Promise.all(covers.map(name => verify(name)));
     const publicFiles = [...files.keys()].filter(key => !covers.includes(key) && !config.includes(key));
     for (let i = 0; i < publicFiles.length; i += 4) await Promise.all(publicFiles.slice(i, i + 4).map(name => verify(name)));
     if (production) {
+      if (isolated) {
+        const previous = await api('Fileman/get_file_content', { dir: root, file: 'index.html' });
+        if (previous.content !== current.content) throw new Error('La portada de los alias cambió.');
+        const www = new URL('https://www.avt.org.ar/?v=' + randomUUID());
+        const res = await request(www, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
+        const canonicalRedirect = [301, 302, 307, 308].includes(res.status) && /^https:\/\/avt\.org\.ar\/(?:\?.*)?$/.test(res.headers.get('location'));
+        if (!canonicalRedirect && !(res.ok && files.get('index.html').equals(Buffer.from(await res.arrayBuffer())))) {
+          throw new Error('No se pudo verificar www.avt.org.ar. HTTP ' + res.status);
+        }
+        report('Portada de los alias intacta. Versión aislada verificada en avt.org.ar y www.');
+      }
       // Solicitar una sesión comprueba PHP y su configuración sin enviar correo.
       const response = await request(publicURL('contact.php'), {
         method: 'POST', redirect: 'error', body: new URLSearchParams({ action: 'prepare' }), signal: AbortSignal.timeout(20000),

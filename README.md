@@ -22,7 +22,7 @@ npm test
 npm run preview
 ```
 
-Abrí el [sitio local](http://127.0.0.1:8080/). También podés usar `npm run dev` para trabajar en las plantillas con recarga automática. El servidor de Astro no ejecuta PHP. El hosting debe servir `dist/` desde la raíz del dominio elegido, con PHP habilitado. Conservá el archivo oculto `.htaccess`.
+Abrí el [sitio local](http://127.0.0.1:8080/). También podés usar `npm run dev` para trabajar en las plantillas con recarga automática. El servidor de Astro no ejecuta PHP. El hosting debe habilitar PHP y servir las rutas de `dist/` desde `/`.
 
 ## Edición y pruebas
 
@@ -38,6 +38,8 @@ Abrí el [sitio local](http://127.0.0.1:8080/). También podés usar `npm run de
 ## Hosting
 
 La [guía de publicación](docs/publicacion.md) explica cómo configurar los secretos del entorno `production`. Los cambios en `feature/production` y `main` ejecutan pruebas automáticas. En **Actions → AVT · Producción → Run workflow**, elegí `main` y dejá `confirmar` vacío para comprobar la conexión a cPanel y la raíz del sitio en modo de solo lectura. Para publicar, iniciá otra ejecución con `confirmar` igual a `avt.org.ar`. La comprobación de cPanel se repite antes de instalar la versión.
+
+Cuando la raíz tiene alias, cada versión se instala en `~/public_html/avt-site-<uuid>/`. Las reglas de `.htaccess` sirven sus rutas solo en `avt.org.ar` y `www.avt.org.ar`. Se conservan el `index.html` de la raíz y las reglas originales para que los demás alias mantengan su portada. Para [volver a la versión anterior](docs/publicacion.md#producción-con-alias), restaurá el `.htaccess` respaldado y conservá la carpeta a la que apunta. En una raíz exclusiva libre, el flujo admite la instalación directa en `~/public_html/`.
 
 ## Contenidos y correo
 

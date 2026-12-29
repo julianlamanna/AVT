@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { posix } from 'node:path';
 import { deploy, readPackage } from './deploy-cpanel.mjs';
+import { aliasSignature, fingerprint } from './production-routing.mjs';
 
 const target = process.env.AVT_TARGET ?? 'production';
 const production = target === 'production';
@@ -26,12 +27,12 @@ const initial = new Map([
   [root + '/.well-known/cert', 'cert'], [otherRoot + '/index.html', 'otro sitio'], [root + '/cgi-bin/extra', 'externo'],
 ]);
 
-function hosting({ shared, nested, wrongRoot, legacy, fail, symlink, alias, mode, otherDomain } = {}) {
+function hosting({ shared, nested, wrongRoot, legacy, fail, symlink, alias, mode, otherDomain, scoped } = {}) {
   const disk = new Map(initial);
   const folders = new Set([home]);
   async function request(url, options) {
-    assert.equal(url.hostname, host);
-    assert.equal(options.redirect, 'error');
+    assert.ok(url.hostname === host || (scoped && !url.port && url.hostname === 'www.' + host));
+    assert.equal(options.redirect, url.hostname === 'www.' + host ? 'manual' : 'error');
     if (!url.port) {
       assert.equal(options.headers, undefined);
       if (url.pathname === '/contact.php') {
@@ -39,7 +40,9 @@ function hosting({ shared, nested, wrongRoot, legacy, fail, symlink, alias, mode
         assert.equal(options.body.toString(), 'action=prepare');
         return fail === 'form' ? new Response('', { status: 503 }) : Response.json({ ok: true, token: 'b'.repeat(64) });
       }
-      const key = root + url.pathname + (url.pathname.endsWith('/') ? 'index.html' : '');
+      const release = scoped ? disk.get(root + '/.htaccess').toString().match(/ (avt-site-[\da-f-]{36})\/index\.html \[END\]/)?.[1] : null;
+      if (scoped) assert.ok(release);
+      const key = root + (release ? '/' + release : '') + url.pathname + (url.pathname.endsWith('/') ? 'index.html' : '');
       return new Response(disk.get(key), { status: disk.has(key) ? 200 : 404 });
     }
     assert.equal(url.port, '2083');
@@ -184,6 +187,41 @@ test('Restaura la versión anterior si la activación falla o se pierde la respu
 
 if (production) {
   const check = { ...env, AVT_READ_ONLY: 'true', AVT_CONFIRM: undefined, AVT_PROD_CONTACT_EMAIL: undefined };
+  test('Aísla la versión de AVT, preserva la portada de los alias y recupera las reglas anteriores ante un fallo', async () => {
+    const alias = 'www.avt.org.ar otra.example www.otra.example';
+    const original = '<title>Portada anterior</title>';
+    const policy = { aliases: aliasSignature(alias.split(' ')), index: fingerprint(original) };
+    for (const fail of [null, 'form']) {
+      const { disk, request } = hosting({ scoped: true, alias, fail });
+      for (const path of ['contact.php', 'casos/index.html', 'assets/old.css']) disk.delete(root + '/' + path);
+      disk.set(root + '/index.html', original);
+      const before = new Map(disk);
+      const run = (read = false, checks = policy) => deploy(read ? null : files, read ? check : env, request, () => {}, checks);
+      await assert.rejects(run(false, { ...policy, aliases: 'distintos' }), /directorio exclusivo/);
+      await assert.rejects(run(false, { ...policy, index: 'distinto' }), /portada o las carpetas/);
+      await run(true);
+      assert.deepEqual(disk, before);
+      if (fail) {
+        await assert.rejects(run(), /iniciar el formulario/);
+        assert.deepEqual(new Map([...disk].filter(([key]) => !key.startsWith(home + '/.avt-'))), before);
+        continue;
+      }
+      for (let i = 0; i < 2; i++) {
+        await run();
+        assert.equal(disk.get(root + '/index.html'), original);
+        assert.ok(!disk.has(root + '/contact.php'));
+        const rules = disk.get(root + '/.htaccess').toString();
+        assert.ok(rules.startsWith('ajustes de cPanel\n'));
+        assert.equal(rules.split('# BEGIN AVT scoped site').length, 2);
+        assert.ok(!rules.includes('otra.example'));
+        const folder = rules.match(/ (avt-site-[\da-f-]{36})\/index\.html \[END\]/)[1];
+        assert.match(disk.get(root + '/' + folder + '/contact.php').toString(), /const AVT_ISOLATED = true;/);
+        assert.match(disk.get(root + '/' + folder + '/.htaccess').toString(), /RewriteRule \^ - \[F,L\]/);
+        assert.ok([...disk.keys()].some(key => key.endsWith('/previous/.htaccess')));
+      }
+    }
+  });
+
   test('Solo lectura autentica y reconoce el destino sin paquete ni operaciones de escritura', async () => {
     for (const fresh of [false, true]) {
       const { disk, request } = hosting();

@@ -7,6 +7,7 @@ declare(strict_types=1);
  */
 const CONTACT_EMAIL = ''; // Recipient: or env CONTACT_EMAIL.
 const AVT_MAIL_FILE = ''; // Only the deployment sets this private filename.
+const AVT_ISOLATED = false;
 const FROM_EMAIL = '';    // Sender authorized by the hosting domain: or env FROM_EMAIL.
 const FROM_NAME = 'AVT · Sitio web'; // Or env FROM_NAME.
 const MINIMUM_SECONDS = 3;
@@ -104,6 +105,9 @@ function deliver(string $recipient, string $sender, string $senderName, string $
     return @mail($recipient, '=?UTF-8?B?' . base64_encode($subject) . '?=', chunk_split(base64_encode($body)), $headers);
 }
 
+if (AVT_ISOLATED && !preg_match('/^(?:www\.)?avt\.org\.ar(?::(?:80|443))?$/iD', $_SERVER['HTTP_HOST'] ?? '')) {
+    respond(404, ['ok' => false]);
+}
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Allow: POST');
     respond(405, ['ok' => false, 'message' => 'Usá el formulario para enviar tu consulta.']);
@@ -126,7 +130,7 @@ $recipient = getenv('CONTACT_EMAIL') ?: CONTACT_EMAIL;
 $sender = getenv('FROM_EMAIL') ?: FROM_EMAIL;
 $senderName = getenv('FROM_NAME') ?: FROM_NAME;
 if (AVT_MAIL_FILE !== '') {
-    $path = dirname(__DIR__) . '/.avt-mail/' . AVT_MAIL_FILE;
+    $path = dirname(__DIR__, AVT_ISOLATED ? 2 : 1) . '/.avt-mail/' . AVT_MAIL_FILE;
     if (!is_file($path) || is_link($path)) throw new RuntimeException('Mail configuration unavailable');
     $recipient = trim((string) @file_get_contents($path));
     if (!safeEmail($recipient) || !is_callable('mail')) throw new RuntimeException('Mail unavailable');
