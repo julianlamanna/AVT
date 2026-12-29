@@ -3,38 +3,75 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const host = 'dev.avt.org.ar';
-const panel = 'https://' + host + ':2083';
-const covers = ['demo-1/index.html', 'demo-2/index.html', 'index.html'];
+const devCovers = ['demo-1/index.html', 'demo-2/index.html', 'index.html'];
 const config = ['.htaccess', 'contact.php'];
-const legacy = ['casos', 'contacto', 'eventos', 'nosotros', 'notas', 'prevencion', 'privacidad', 'terminos'];
+const sections = ['casos', 'contacto', 'eventos', 'nosotros', 'notas', 'prevencion', 'privacidad', 'terminos'];
+const productionCovers = ['index.html', ...sections.map(name => name + '/index.html')];
+
+function validatePackage(files, target) {
+  if (!['dev', 'production'].includes(target)) throw new Error('Destino de publicación desconocido.');
+  const production = target === 'production';
+  const covers = production ? productionCovers : devCovers;
+  const required = [...covers, ...config, 'assets/images/avt-horizontal.svg'];
+  if (production) required.push('assets/css/original.css');
+  if (!required.every(key => files.get(key)?.length)) throw new Error('Faltan archivos esenciales en el paquete de AVT.');
+  const routes = production ? sections : ['demo-1', 'demo-2'];
+  for (const [key, data] of files) {
+    if (config.includes(key)) continue;
+    if (/^(?:assets|_astro)\/(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.(?:js|css|webp|svg|woff2?|ttf|jpg|jpeg|png|txt)$/.test(key)) {
+      if (production && /\/(?:demo-[12]\.(?:css|webp)|(?:demos|modern|selector)\.css|gallery\.js|manrope-[^/]+)$/i.test(key)) {
+        throw new Error('Recurso de demostración en producción: ' + key);
+      }
+      continue;
+    }
+    if (key !== 'index.html' && !(routes.includes(key.split('/')[0]) && /^(?:[\w-]+\/)+index\.html$/.test(key))) {
+      throw new Error('Archivo no permitido en dist: ' + key);
+    }
+    if (production) {
+      const html = data.toString();
+      const canonical = 'https://avt.org.ar/' + key.replace(/index\.html$/, '');
+      if (!html.includes('<link rel="canonical" href="' + canonical + '"') || /dev\.avt\.org\.ar|\/demo-[12](?:\/|["'?#])|\bnoindex\b/i.test(html)) {
+        throw new Error('Ruta de producción incorrecta: ' + key);
+      }
+    }
+  }
+  if (production && /noindex/i.test(files.get('.htaccess').toString())) {
+    throw new Error('El paquete de producción contiene noindex en .htaccess.');
+  }
+}
 
 // El paquete completo se valida antes de entregarlo a GitHub y de nuevo al descargarlo.
-export function readPackage(dir) {
+export function readPackage(dir, target = 'dev') {
   const files = new Map();
   function visit(folder) {
     for (const item of readdirSync(join(dir, folder), { withFileTypes: true })) {
       const key = posix.join(folder, item.name);
       if (key !== '.htaccess' && !/^[\w-][\w.-]*$/.test(item.name)) throw new Error('Nombre no permitido en dist.');
       if (item.isDirectory()) visit(key);
-      else if (item.isFile() && /^(?:\.htaccess|contact\.php|index\.html|demo-[12]\/(?:[\w-]+\/)*index\.html|(?:assets|_astro)\/.+\.(?:js|css|webp|svg|woff2?|ttf|jpg|jpeg|png|txt))$/.test(key)) {
-        files.set(key, readFileSync(join(dir, key)));
-      } else throw new Error('Archivo no permitido en dist: ' + key);
+      else if (item.isFile()) files.set(key, readFileSync(join(dir, key)));
+      else throw new Error('Archivo no permitido en dist: ' + key);
     }
   }
   visit('');
-  if (![...covers, ...config].every(key => files.get(key)?.length) || !files.has('assets/images/avt-horizontal.svg')) {
-    throw new Error('Faltan archivos esenciales en el paquete de AVT.');
-  }
+  validatePackage(files, target);
   return files;
 }
 
 export async function deploy(files, env, request = fetch, report = console.log) {
-  const { CPANEL_USERNAME: user, AVT_ACTIONS: token, GITHUB_REPOSITORY, GITHUB_REF, GITHUB_SHA: sha } = env;
-  if (GITHUB_REPOSITORY !== 'julianlamanna/AVT' || GITHUB_REF !== 'refs/heads/dev' || !/^[a-f0-9]{40}$/.test(sha)) {
-    throw new Error('Se necesita un commit de la rama dev de julianlamanna/AVT.');
+  const { CPANEL_USERNAME: user, AVT_ACTIONS: token, GITHUB_REPOSITORY, GITHUB_REF, GITHUB_SHA: sha, AVT_TARGET: target = 'dev' } = env;
+  const production = target === 'production';
+  const branch = production ? 'main' : 'dev';
+  const host = production ? 'avt.org.ar' : 'dev.avt.org.ar';
+  const panel = 'https://' + host + ':2083';
+  const covers = production ? productionCovers : devCovers;
+  if (GITHUB_REPOSITORY !== 'julianlamanna/AVT' || GITHUB_REF !== 'refs/heads/' + branch || !/^[a-f0-9]{40}$/.test(sha)) {
+    throw new Error('Se necesita un commit de la rama ' + branch + ' de julianlamanna/AVT.');
+  }
+  if (production && (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.AVT_CONFIRM !== host || env.AVT_SOLO_CACHE === 'true')) {
+    throw new Error('Producción requiere una ejecución manual con confirmación de avt.org.ar y sin purga de caché.');
   }
   if (!user || !/^[a-z0-9_-]+$/.test(user) || !token) throw new Error('Configurá los secretos CPANEL_USERNAME y AVT_ACTIONS.');
+  validatePackage(files, target);
 
   async function call(path, params, body) {
     const url = new URL(path, panel);
@@ -64,35 +101,53 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     if (+data.failed !== 0 || +data.succeeded !== batch.length) throw new Error('Carga incompleta en la carpeta de preparación.');
   }
 
-  // Solo se admite el directorio de desarrollo dedicado que figura en el manifiesto original.
+  // Los destinos son fijos y deben coincidir con lo que informa cPanel para la cuenta.
   const domains = await api('DomainInfo/domains_data', { format: 'list' });
   if (!Array.isArray(domains)) throw new Error('cPanel no devolvió la lista de dominios de la cuenta.');
-  const dev = domains.find(row => row.domain === host);
-  const home = dev?.homedir;
-  const root = home + '/' + host;
+  const site = domains.find(row => row.domain === host);
+  const home = site?.homedir;
+  const folder = production ? 'public_html' : host;
+  const root = home + '/' + folder;
   const shared = domains.some(row => {
     if (!row.documentroot) return false;
     const other = posix.resolve('/', row.documentroot);
     if (other !== root) return other.startsWith(root + '/') || root.startsWith(other + '/');
-    const aliases = String(row.serveralias || '').toLowerCase().split(/\s+/);
-    return ![host, 'www.' + host].includes(row.domain) || aliases.includes('avt.org.ar') || aliases.includes('www.avt.org.ar');
+    const aliases = String(row.serveralias || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const allowed = [host, 'www.' + host];
+    if (!allowed.includes(row.domain)) return true;
+    if (production) return aliases.some(alias => !allowed.includes(alias));
+    return aliases.includes('avt.org.ar') || aliases.includes('www.avt.org.ar');
   });
-  if (!/^\/home\d*\/[\w-]+$/.test(home) || posix.basename(home) !== user || dev.documentroot !== root || shared ||
-      (await list(home)).get(host) !== 'dir') throw new Error('No se pudo confirmar un directorio exclusivo para ' + host + '.');
+  if (!/^\/home\d*\/[\w-]+$/.test(home) || posix.basename(home) !== user || site.documentroot !== root || shared ||
+      (await list(home)).get(folder) !== 'dir') throw new Error('No se pudo confirmar un directorio exclusivo para ' + host + '.');
   const existing = await list(root);
-  for (const name of [...legacy, ...config, 'assets', '_astro', 'demo-1', 'demo-2', 'index.html']) {
+  const managed = [...sections, 'assets', '_astro'];
+  for (const name of [...managed, ...config, 'demo-1', 'demo-2', 'index.html']) {
     const expected = name.includes('.') ? 'file' : 'dir';
     if (existing.has(name) && existing.get(name) !== expected) throw new Error('Tipo inesperado en el destino: ' + name);
   }
-  const current = await api('Fileman/get_file_content', { dir: root, file: 'index.html' });
-  if (!current.content?.includes('AVT') || !(current.content.includes('https://' + host + '/') ||
-      (current.content.includes('demo-1/') && current.content.includes('demo-2/')))) {
+  if (production) {
+    if ([...existing.keys()].some(name => /^(?:demo-[12]|(?:index|default)\.(?:php\d*|htm|shtml|cgi|pl)|default\.html)$/i.test(name))) {
+      throw new Error('Hay otra portada o demos en la raíz de producción. No se modificó el servidor.');
+    }
+    if (existing.has('.htaccess')) {
+      const { content } = await api('Fileman/get_file_content', { dir: root, file: '.htaccess' });
+      if (typeof content !== 'string' || /noindex/i.test(content)) throw new Error('Revisá el .htaccess de producción antes de publicar.');
+    }
+  }
+  const current = existing.has('index.html')
+    ? await api('Fileman/get_file_content', { dir: root, file: 'index.html' })
+    : { content: '' };
+  const firstInstall = production && !existing.has('index.html') && !managed.some(name => existing.has(name));
+  const knownSite = current.content?.includes('AVT') && current.content.includes('https://' + host + '/');
+  const knownSelector = !production && current.content?.includes('AVT') && current.content.includes('demo-1/') && current.content.includes('demo-2/');
+  if (!firstInstall && !knownSite && !knownSelector) {
     throw new Error('No se reconoció la portada anterior de AVT. No se modificó el servidor.');
   }
 
   // Una revisión de caché nunca prepara ni traslada archivos. Solo se permite
   // en una cuenta de AVT y con la versión esperada ya presente en el origen.
-  if (env.AVT_SOLO_CACHE === 'true') {
+  if (!production && env.AVT_SOLO_CACHE === 'true') {
     const isAVT = domain => /(^|\.)avt\.org\.ar$/i.test(domain);
     if (domains.some(row => row.domain && !isAVT(row.domain))) {
       throw new Error('La cuenta aloja otros dominios. No se modificó la caché compartida.');
@@ -179,7 +234,7 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     }
   }
   if (!move) throw new Error('No se pudo preparar el respaldo. El sitio sigue intacto.');
-  // Verificar también los directorios antes de tocar el subdominio.
+  // Verificar también los directorios antes de tocar el sitio.
   await upload(next + '/probe', [['check.txt', sha]]);
   await move(next, work, 'probe');
   if (!(await moved(next, work, 'probe')) || !(await list(work + '/probe')).has('check.txt')) {
@@ -227,7 +282,7 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     throw new Error('No se pudo verificar por HTTPS: ' + name);
   }
 
-  // Primero se preparan ambas demos, luego se cambia la portada. Los archivos ajenos quedan intactos.
+  // La portada se cambia al final. Los archivos ajenos quedan intactos.
   const undo = [];
   async function transfer(from, to, name) {
     try {
@@ -248,10 +303,10 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     await Promise.all(covers.map(name => verify(name)));
     const publicFiles = [...files.keys()].filter(key => !covers.includes(key) && !config.includes(key));
     for (let i = 0; i < publicFiles.length; i += 4) await Promise.all(publicFiles.slice(i, i + 4).map(name => verify(name)));
-    if (current.content.includes('Prevenir para llegar.') && !current.content.includes('demo-1/')) {
-      for (const name of legacy) if (existing.has(name)) await transfer(root, backup, name);
+    if (!production && current.content.includes('Prevenir para llegar.') && !current.content.includes('demo-1/')) {
+      for (const name of sections) if (existing.has(name)) await transfer(root, backup, name);
     }
-    report('Selector, páginas y recursos verificados en https://' + host + '/');
+    report('Portada, páginas y recursos verificados en https://' + host + '/');
   } catch (error) {
     const failures = [];
     for (const [from, to, name] of undo.reverse()) {
@@ -265,4 +320,4 @@ export async function deploy(files, env, request = fetch, report = console.log) 
   }
 }
 
-if (import.meta.main) await deploy(readPackage(process.argv[2]), process.env);
+if (import.meta.main) await deploy(readPackage(process.argv[2], process.env.AVT_TARGET), process.env);

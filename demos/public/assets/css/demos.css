@@ -1,0 +1,5 @@
+.demo-nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 24px; font-size: 15px; font-weight: 700; margin-top: 28px; }
+.demo-nav a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.demo-nav i { font-size: 13px; }
+.dev-label { text-align: center; padding: 9px 20px; margin: 4px 0 0; font-size: 13px; color: var(--color-muted); }
+.site-footer:has(.back-top) .demo-nav { margin-top: 40px; }

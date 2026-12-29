@@ -1,0 +1,9 @@
+---
+import { pagesFor } from '../pages.mjs';
+import SitePage from '../components/SitePage.astro';
+
+export function getStaticPaths() {
+  return pagesFor();
+}
+---
+<SitePage {...Astro.props} />

@@ -28,12 +28,13 @@ for (const [original, name, alt, crop] of images) {
   originalBytes += input.length;
   const photo = sharp(input).rotate();
   if (crop) photo.extract(crop);
-  const target = new URL(`../public/assets/images/${name}.webp`, import.meta.url);
+  const directory = new URL(original === '58.jpg' ? '../demos/public/assets/images/' : '../public/assets/images/', import.meta.url);
+  const target = new URL(`${name}.webp`, directory);
   const result = await photo.clone().resize({ width: 1440, withoutEnlargement: true }).webp({ quality: 84, effort: 6 }).toFile(target.pathname.replace(/^\/(\w:)/, '$1'));
   const entry = { file: `${name}.webp`, alt, width: result.width, height: result.height, bytes: result.size };
   webBytes += result.size;
   if (result.width > 640) {
-    const small = new URL(`../public/assets/images/${name}-small.webp`, import.meta.url);
+    const small = new URL(`${name}-small.webp`, directory);
     const resized = await photo.clone().resize({ width: 640 }).webp({ quality: 82, effort: 6 }).toFile(small.pathname.replace(/^\/(\w:)/, '$1'));
     entry.small = { file: `${name}-small.webp`, width: resized.width, height: resized.height, bytes: resized.size };
   }

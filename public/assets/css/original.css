@@ -149,7 +149,6 @@ article.container > .prose { max-width: none; }
 .instagram-link i { font-size: 24px; }
 .footer-bottom { font-size: 15px; padding-top: 36px; }
 .footer-bottom a:hover { text-decoration: underline; }
-.demo-nav { margin-top: 40px; }
 .back-top {
   display: grid;
   place-items: center;

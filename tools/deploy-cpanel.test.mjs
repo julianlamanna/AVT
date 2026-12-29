@@ -4,22 +4,28 @@ import assert from 'node:assert/strict';
 import { posix } from 'node:path';
 import { deploy, readPackage } from './deploy-cpanel.mjs';
 
-const files = readPackage('dist');
+const target = process.env.AVT_TARGET ?? 'production';
+const production = target === 'production';
+const files = readPackage(process.env.AVT_TEST_DIR ?? 'dist', target);
+const host = production ? 'avt.org.ar' : 'dev.avt.org.ar';
+const branch = production ? 'main' : 'dev';
 const env = {
-  GITHUB_REPOSITORY: 'julianlamanna/AVT', GITHUB_REF: 'refs/heads/dev', GITHUB_SHA: 'a'.repeat(40),
+  GITHUB_REPOSITORY: 'julianlamanna/AVT', GITHUB_REF: 'refs/heads/' + branch, GITHUB_SHA: 'a'.repeat(40),
+  GITHUB_EVENT_NAME: 'workflow_dispatch', AVT_TARGET: target, AVT_CONFIRM: production ? host : undefined,
   CPANEL_USERNAME: 'demo', AVT_ACTIONS: 'test',
 };
 const home = '/home/demo';
-const host = 'dev.avt.org.ar';
-const root = home + '/' + host;
+const root = home + '/' + (production ? 'public_html' : host);
+const otherHost = production ? 'dev.avt.org.ar' : 'avt.org.ar';
+const otherRoot = home + '/' + (production ? otherHost : 'public_html');
 const prior = '<title>Prevenir para llegar. Llegar para vivir. | AVT</title> https://' + host + '/';
 const initial = new Map([
   [root + '/index.html', prior], [root + '/assets/old.css', 'css'], [root + '/casos/index.html', 'casos'],
   [root + '/contact.php', 'configurado'], [root + '/.htaccess', 'ajustes de cPanel'],
-  [root + '/.well-known/cert', 'cert'], [home + '/public_html/index.html', 'producción'],
+  [root + '/.well-known/cert', 'cert'], [otherRoot + '/index.html', 'otro sitio'], [root + '/cgi-bin/extra', 'externo'],
 ]);
 
-function hosting({ shared, legacy, fail, symlink, alias, mode, otherDomain } = {}) {
+function hosting({ shared, nested, wrongRoot, legacy, fail, symlink, alias, mode, otherDomain } = {}) {
   const disk = new Map(initial);
   const folders = new Set([home]);
   async function request(url, options) {
@@ -39,9 +45,10 @@ function hosting({ shared, legacy, fail, symlink, alias, mode, otherDomain } = {
         assert.equal(url.searchParams.get('format'), 'list');
         return ok([
           { parked_with_https_redirects: [] },
-          { type: 'sub_domain', domain: host, documentroot: root, homedir: home, serveralias: alias ? 'avt.org.ar' : 'www.' + host },
+          { type: production ? 'main_domain' : 'sub_domain', domain: host, documentroot: wrongRoot ? home + '/other' : root,
+            homedir: home, serveralias: alias ? otherHost : 'www.' + host },
           { domain: 'www.' + host, documentroot: root, homedir: home },
-          { domain: 'avt.org.ar', documentroot: shared ? root : home + '/public_html' },
+          { domain: otherHost, documentroot: shared ? root : nested ? root + '/subdomain' : otherRoot },
           ...(otherDomain ? [{ domain: 'example.org', documentroot: home + '/other' }] : []),
         ]);
       case '/execute/Fileman/list_files': {
@@ -96,11 +103,12 @@ function hosting({ shared, legacy, fail, symlink, alias, mode, otherDomain } = {
 }
 
 for (const mode of ['UAPI', 'API 2', 'rename', 'no-result', 'relative']) {
-  test('Actualiza solo la demo, mantiene la configuración y respalda la versión anterior con ' + mode, async () => {
+  test('Actualiza solo ' + host + ', mantiene la configuración y respalda la versión anterior con ' + mode, async () => {
     const { disk, request } = hosting({ legacy: mode !== 'UAPI', mode });
     await deploy(files, env, request, () => {});
     assert.deepEqual(disk.get(root + '/index.html'), files.get('index.html'));
-    assert.ok(!disk.has(root + '/casos/index.html'));
+    if (production) assert.deepEqual(disk.get(root + '/casos/index.html'), files.get('casos/index.html'));
+    else assert.ok(!disk.has(root + '/casos/index.html'));
     assert.ok(![...disk.keys()].some(key => key.startsWith(root + '/') && key.includes('/dir-')));
     assert.ok([...disk.keys()].some(key => key.endsWith('/previous/index.html') && disk.get(key) === prior));
     for (const [key, entry] of [...initial].slice(3)) assert.equal(disk.get(key), entry);
@@ -115,14 +123,14 @@ test('Si no hay un traslado válido, conserva el sitio anterior', async () => {
 test('La verificación evita una copia guardada antes de activar el mismo commit', async () => {
   const { request } = hosting();
   const cached = async (url, options) => {
-    if (url.pathname === '/demo-1/nosotros/' && (!url.search || url.searchParams.get('v') === env.GITHUB_SHA)) {
+    if (url.pathname === (production ? '/nosotros/' : '/demo-1/nosotros/') && (!url.search || url.searchParams.get('v') === env.GITHUB_SHA)) {
       return new Response(prior);
     }
     return request(url, options);
   };
   await deploy(files, env, cached, () => {});
 });
-test('El modo de caché verifica el origen y renueva una sola vez sin escribir archivos', async () => {
+if (!production) test('El modo de caché verifica el origen y renueva una sola vez sin escribir archivos', async () => {
   const { disk, request } = hosting();
   await deploy(files, env, request, () => {});
   const before = new Map(disk);
@@ -145,7 +153,7 @@ test('El modo de caché verifica el origen y renueva una sola vez sin escribir a
   }
   assert.deepEqual(disk, before);
 });
-test('La revisión de caché se detiene ante una versión anterior o una cuenta compartida', async () => {
+if (!production) test('La revisión de caché se detiene ante una versión anterior o una cuenta compartida', async () => {
   for (const otherDomain of [true, false]) {
     const { disk, request } = hosting({ otherDomain });
     await assert.rejects(deploy(files, { ...env, AVT_SOLO_CACHE: 'true' }, request, () => {}), /No se modificó la caché/);
@@ -153,10 +161,10 @@ test('La revisión de caché se detiene ante una versión anterior o una cuenta 
   }
 });
 test('Rechaza una raíz compartida, enlaces simbólicos y otras ramas', async () => {
-  for (const params of [{ shared: true }, { alias: true }, { symlink: true }, { otherBranch: true }]) {
+  for (const params of [{ shared: true }, { nested: true }, { wrongRoot: true }, { alias: true }, { symlink: true }, { otherBranch: true }]) {
     const { disk, request } = hosting(params);
-    const config = params.otherBranch ? { ...env, GITHUB_REF: 'refs/heads/main' } : env;
-    await assert.rejects(deploy(files, config, request, () => {}), /directorio exclusivo|Tipo inesperado|rama dev/);
+    const config = params.otherBranch ? { ...env, GITHUB_REF: 'refs/heads/' + (production ? 'dev' : 'main') } : env;
+    await assert.rejects(deploy(files, config, request, () => {}), /directorio exclusivo|Tipo inesperado|rama dev|rama main/);
     assert.deepEqual(disk, initial);
   }
 });
@@ -167,3 +175,65 @@ test('Restaura la versión anterior si la activación falla o se pierde la respu
     assert.deepEqual(new Map([...disk].filter(([key]) => !key.startsWith(home + '/.avt-'))), initial);
   }
 });
+
+if (production) {
+  test('Solo permite producción con confirmación manual, desde main y en el repositorio original', async () => {
+    const noRequest = async () => assert.fail('No debería contactar al hosting');
+    for (const override of [
+      { GITHUB_REF: 'refs/heads/feature/production' }, { GITHUB_REPOSITORY: 'otro/AVT' },
+      { GITHUB_EVENT_NAME: 'push' }, { GITHUB_EVENT_NAME: 'pull_request' },
+      { AVT_CONFIRM: undefined }, { AVT_CONFIRM: 'dev.avt.org.ar' }, { AVT_SOLO_CACHE: 'true' },
+      { AVT_TARGET: undefined }, { AVT_TARGET: 'otro', GITHUB_REF: 'refs/heads/dev' },
+    ]) {
+      await assert.rejects(deploy(files, { ...env, ...override }, noRequest), /rama|confirmación|Destino/);
+    }
+  });
+
+  test('Rechaza paquetes mezclados, incompletos y con noindex antes de contactar a cPanel', async () => {
+    const noRequest = async () => assert.fail('No debería contactar al hosting');
+    const homePage = files.get('index.html').toString();
+    for (const [name, value] of [
+      ['demo-2/index.html', homePage], ['assets/css/demos.css', 'css'], ['assets/js/gallery.js', 'js'],
+      ['assets/fonts/manrope-license.txt', 'texto'], ['.htaccess', 'Header set X-Robots-Tag "noindex"'],
+      ['index.html', homePage + '<meta name="robots" content="noindex">'],
+      ['index.html', homePage + '<a href="/demo-1/">Demo</a>'],
+      ['index.html', homePage.replace('rel="canonical"', 'rel="alternate"')],
+      ['contacto/index.html', ''], ['otros/index.html', homePage], ['assets/../externo.js', 'js'],
+    ]) {
+      const modified = new Map(files).set(name, Buffer.from(value));
+      await assert.rejects(deploy(modified, env, noRequest), /no permitido|demostración|noindex|incorrecta|Faltan archivos/);
+    }
+  });
+
+  test('Detiene la primera publicación ante una portada ajena, demos, directorios en uso o noindex', async () => {
+    for (const [name, value] of [
+      ['index.html', 'Otro sitio'], ['index.php', 'php'], ['demo-1/index.html', 'demo'],
+      ['demo-2/index.html', 'demo'], ['.htaccess', 'Header set X-Robots-Tag "noindex"'], ['index.html', null],
+    ]) {
+      const { disk, request } = hosting();
+      if (value === null) disk.delete(root + '/' + name);
+      else disk.set(root + '/' + name, value);
+      const before = new Map(disk);
+      await assert.rejects(deploy(files, env, request, () => {}), /portada|htaccess/);
+      assert.deepEqual(disk, before);
+    }
+  });
+
+  test('Instala en una raíz nueva, preserva el certificado y mantiene dev aislado', async () => {
+    const { disk, request } = hosting();
+    for (const name of ['index.html', 'assets/old.css', 'casos/index.html', 'contact.php', '.htaccess']) {
+      disk.delete(root + '/' + name);
+    }
+    await deploy(files, env, request, () => {});
+    for (const [name, data] of files) assert.deepEqual(disk.get(root + '/' + name), data);
+    assert.equal(disk.get(root + '/.well-known/cert'), 'cert');
+    assert.equal(disk.get(otherRoot + '/index.html'), 'otro sitio');
+  });
+
+  test('Restaura la versión anterior si la página de una sección no coincide por HTTPS', async () => {
+    const { disk, request } = hosting();
+    const brokenSite = (url, options) => url.pathname === '/nosotros/' ? new Response('obsoleto') : request(url, options);
+    await assert.rejects(deploy(files, env, brokenSite, () => {}), /verificar por HTTPS: nosotros/);
+    assert.deepEqual(new Map([...disk].filter(([key]) => !key.startsWith(home + '/.avt-'))), initial);
+  });
+}

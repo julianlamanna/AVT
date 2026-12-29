@@ -47,7 +47,7 @@ function initNavigation() {
   menu.addEventListener('shown.bs.offcanvas', () => toggle.setAttribute('aria-expanded', 'true'));
   menu.addEventListener('hidden.bs.offcanvas', () => toggle.setAttribute('aria-expanded', 'false'));
   // Close the mobile dialog when rotating into the desktop navigation breakpoint.
-  matchMedia(location.pathname.startsWith('/demo-2/') ? '(min-width: 1100px)' : '(min-width: 992px)').addEventListener('change', event => {
+  matchMedia(`(min-width: ${menu.dataset.desktopWidth}px)`).addEventListener('change', event => {
     if (event.matches) window.bootstrap?.Offcanvas.getInstance(menu)?.hide();
   });
 }

@@ -1,10 +1,11 @@
-// Run against dist/ served by node qa/serve.cjs.
+// Run against dist/ served by node qa/serve.cjs. Pass --demos for the development build.
 const { chromium } = require('playwright');
 const { default: AxeBuilder } = require('@axe-core/playwright');
 const { writeFileSync } = require('node:fs');
 const assert = require('node:assert/strict');
 const manifest = require('../data/client-images.json');
 const baseURL = 'http://127.0.0.1:8081/';
+const demos = process.argv.includes('--demos');
 const routes = ['', 'notas/', 'notas/cada-viaje-empieza-antes-de-salir/', 'eventos/', 'eventos/dia-mundial-en-recuerdo-2026/', 'nosotros/', 'prevencion/', 'casos/', 'casos/historia-fpo-01/', 'contacto/', 'privacidad/', 'terminos/'];
 const widths = [320, 360, 390, 768, 1024, 1100, 1280, 1440, 1920];
 const report = { layouts: 0, audits: 0, failures: [] };
@@ -134,7 +135,17 @@ async function checkEdition(browser, demo) {
   page.setDefaultTimeout(8000);
   page.on('pageerror', error => report.failures.push({error: error.message}));
   page.on('response', res => { if (res.status() >= 400) report.failures.push({url:res.url(), status:res.status()}); });
-  const navigate = route => page.goto(baseURL + demo + '/' + route);
+  const prefix = demos ? demo + '/' : '';
+  const navigate = async route => {
+    const url = baseURL + prefix + route;
+    const response = await page.goto(url);
+    assert.equal(response.status(), 200, url);
+    assert.equal(page.url(), url);
+    if (!demos) {
+      assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), 'https://avt.org.ar/' + route);
+      assert.equal(await page.locator('.demo-nav, .dev-label, a[href*="/demo-1/"], a[href*="/demo-2/"]').count(), 0, url);
+    }
+  };
   const theme = async choice => {
     await page.locator('.theme-control summary').click();
     await page.locator('[data-theme-choice="' + choice + '"]').click();
@@ -164,7 +175,7 @@ async function checkEdition(browser, demo) {
     const action = page.locator('.hero .actions a');
     assert.equal(await action.count(), 1);
     assert.equal((await action.textContent()).trim(), 'Conocé AVT');
-    assert.equal(await action.getAttribute('href'), '/demo-1/nosotros/');
+    assert.equal(await action.getAttribute('href'), '/' + prefix + 'nosotros/');
     const footer = page.locator('.site-footer');
     assert.doesNotMatch(await footer.textContent(), /Email institucional/i);
     assert.equal(await footer.locator('a[href="mailto:hola@avt.org.ar"]').innerText(), 'hola@avt.org.ar');
@@ -203,11 +214,20 @@ async function checkEdition(browser, demo) {
   assert.equal(await page.locator('[data-event]:visible').count(), total - upcoming);
   await page.locator('[data-event-period="upcoming"]').click();
   assert.equal(await page.locator('[data-event]:visible').count(), upcoming);
-  const other = demo === 'demo-1' ? 'demo-2' : 'demo-1';
-  await page.locator('.demo-nav a').last().click();
-  await page.waitForURL(baseURL + other + '/eventos/');
-  await page.locator('.demo-nav a').first().click();
-  await page.waitForURL(baseURL);
+  if (demos) {
+    const other = demo === 'demo-1' ? 'demo-2' : 'demo-1';
+    await page.locator('.demo-nav a').last().click();
+    await page.waitForURL(baseURL + other + '/eventos/');
+    await page.locator('.demo-nav a').first().click();
+    await page.waitForURL(baseURL);
+  } else {
+    await page.locator('.site-header .brand').click();
+    await page.waitForURL(baseURL);
+    for (const path of ['demo-1/', 'demo-2/']) {
+      const res = await context.request.get(baseURL + path, { maxRedirects: 0 });
+      assert.equal(res.status(), 404, path);
+    }
+  }
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await navigate('');
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior),'auto');
@@ -227,15 +247,18 @@ async function checkEdition(browser, demo) {
   await context.close();
 }
 (async () => {
-  const browser = await chromium.launch({channel:'chrome',headless:true});
+  const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
   try {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    await page.goto(baseURL);
-    await checkWidths(page);
-    await audit(page, 'light');
-    await context.close();
-    await Promise.all(['demo-1','demo-2'].map(demo => checkEdition(browser,demo)));
+    if (demos) {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      await page.goto(baseURL);
+      await checkWidths(page);
+      await audit(page, 'light');
+      await context.close();
+    }
+    const editions = demos ? ['demo-1', 'demo-2'] : ['demo-1'];
+    await Promise.all(editions.map(demo => checkEdition(browser, demo)));
     writeFileSync(__dirname + '/browser-report.json',JSON.stringify(report,null,2));
     console.log({ layouts: report.layouts, audits: report.audits, failures: report.failures.map(({nodes, ...fields}) => ({...fields, first: nodes?.[0]})) });
     if (report.failures.length) process.exitCode = 1;

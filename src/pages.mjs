@@ -10,11 +10,11 @@ const icon = name => `<i class="fa-solid fa-${name}" aria-hidden="true"></i>`;
 const arrow = icon('arrow-right');
 const fmtDate = date => new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 
-// Both editions share a route tree and content. Only the navigation stays in each edition.
+// Sin prefijo se genera únicamente el diseño original en la raíz del dominio.
 export function pagesFor(demo) {
-  const original = demo === 'demo-1';
+  const original = demo !== 'demo-2';
   const events = original ? [...highlights, ...sharedEvents.filter(e => !highlights.some(h => h.slug === e.slug))] : sharedEvents;
-  const base = '/' + demo + '/';
+  const base = demo ? '/' + demo + '/' : '/';
   const url = path => path.startsWith('assets/') || path === 'contact.php' ? '/' + path : base + path;
   const link = (label, path, cls = 'text-link') => `<a class="${cls}" href="${esc(url(path))}">${label} ${arrow}</a>`;
   const eyebrow = label => `<p class="eyebrow">${label}</p>`;
@@ -66,8 +66,8 @@ export function pagesFor(demo) {
   function page(path, title, description, active, render, type = 'website') {
     const route = path.replace(/index\.html$/, '');
     pages.push({
-      params: { demo, route: route.slice(0, -1) || undefined },
-      props: { title, description, active, type, route, content: render() },
+      params: { ...(demo && { demo }), route: route.slice(0, -1) || undefined },
+      props: { base, title, description, active, type, route, content: render() },
     });
   }
   page('index.html',site.motto,site.description,'',home);
