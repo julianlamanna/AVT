@@ -237,6 +237,19 @@ export async function deploy(files, env, request = fetch, report = console.log, 
       throw new Error('La portada o las carpetas de la raíz compartida cambiaron. No se modificó el servidor.');
     }
     scopedConfig(previousRules, release, new Map());
+    if (readOnly) {
+      const active = previousRules.match(/^RewriteRule \S+ (avt-site-[a-f0-9-]{36})\/index\.html \[END\]$/m)?.[1];
+      if (active && existing.get(active) === 'dir') {
+        const contents = await list(root + '/' + active);
+        if (!['index.html', 'contact.php', '.htaccess'].every(key => contents.get(key) === 'file')) {
+          throw new Error('La carpeta activa está incompleta. Revisá el respaldo de AVT.');
+        }
+        report('Versión aislada activa en avt.org.ar y www. Portada anterior de los alias intacta.');
+      } else {
+        report('No hay una versión aislada activa. La portada anterior sigue en la raíz.');
+        if (active || env.AVT_REQUIRE_ACTIVE === 'true') throw new Error('No se encontró la versión activa de AVT.');
+      }
+    }
     report('Se conservarán la portada original y los alias. Solo avt.org.ar y www usarán la versión aislada.');
   }
   const knownSite = current.content?.includes('AVT') && current.content.includes('https://' + host + '/');
@@ -447,9 +460,13 @@ export async function deploy(files, env, request = fetch, report = console.log, 
         await transfer(next, root, name);
       }
     }
-    await Promise.all(covers.map(name => verify(name)));
-    const publicFiles = [...files.keys()].filter(key => !covers.includes(key) && !config.includes(key));
-    for (let i = 0; i < publicFiles.length; i += 4) await Promise.all(publicFiles.slice(i, i + 4).map(name => verify(name)));
+    const publicFiles = [...covers, ...[...files.keys()].filter(key => !covers.includes(key) && !config.includes(key))];
+    // La verificación pública comparte el servidor con cPanel. Evitar ráfagas durante la activación.
+    const batchSize = production ? 1 : 4;
+    for (let i = 0; i < publicFiles.length; i += batchSize) {
+      if (production && request === fetch) await delay(1000);
+      await Promise.all(publicFiles.slice(i, i + batchSize).map(name => verify(name)));
+    }
     if (production) {
       if (isolated) {
         const previous = await api('Fileman/get_file_content', { dir: root, file: 'index.html' });
@@ -471,8 +488,11 @@ export async function deploy(files, env, request = fetch, report = console.log, 
         throw new Error('No se pudo iniciar el formulario de producción. HTTP ' + response.status);
       }
       report('Formulario y configuración privada verificados sin enviar correo.');
-      const canonical = await Promise.allSettled(covers.map(name => verify(name, false)));
-      const stale = covers.filter((_, i) => canonical[i].status === 'rejected');
+      const stale = [];
+      for (const name of covers) {
+        if (request === fetch) await delay(1000);
+        try { await verify(name, false); } catch { stale.push(name); }
+      }
       if (stale.length) report('::warning::Revisar caché en las URL sin parámetros de ' + stale.join(', '));
       else report('Portada y todas las secciones también verificadas sin parámetros.');
     }

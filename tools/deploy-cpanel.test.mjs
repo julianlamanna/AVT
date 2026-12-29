@@ -200,6 +200,7 @@ if (production) {
       await assert.rejects(run(false, { ...policy, aliases: 'distintos' }), /directorio exclusivo/);
       await assert.rejects(run(false, { ...policy, index: 'distinto' }), /portada o las carpetas/);
       await run(true);
+      await assert.rejects(deploy(null, { ...check, AVT_REQUIRE_ACTIVE: 'true' }, request, () => {}, policy), /versión activa/);
       assert.deepEqual(disk, before);
       if (fail) {
         await assert.rejects(run(), /iniciar el formulario/);
@@ -208,6 +209,7 @@ if (production) {
       }
       for (let i = 0; i < 2; i++) {
         await run();
+        await deploy(null, { ...check, AVT_REQUIRE_ACTIVE: 'true' }, request, () => {}, policy);
         assert.equal(disk.get(root + '/index.html'), original);
         assert.ok(!disk.has(root + '/contact.php'));
         const rules = disk.get(root + '/.htaccess').toString();

@@ -39,6 +39,10 @@ Si la autenticación falla, revisá las credenciales y la vigencia del token. Si
 4. Para activar la versión, el flujo actualiza `.htaccess` en la raíz con alias o cambia la portada al final en la raíz exclusiva. Luego comprueba por HTTPS las páginas y los recursos con una consulta de versión. Si la instalación falla, intenta revertir los cambios. Producción conserva `.well-known` y las carpetas ajenas al sitio y no purga la caché de la cuenta. Al terminar, abrí [avt.org.ar](https://avt.org.ar/) y [www.avt.org.ar](https://www.avt.org.ar/) sin parámetros. Comprobá también que los otros alias mantengan su portada.
 5. Si marcaste `probar_formulario`, el flujo realiza un solo envío de prueba tras publicar. Verificá por separado la bandeja de entrada y la carpeta de correo no deseado de la casilla configurada. La aceptación del envío por PHP no garantiza la entrega. Si falta el mensaje, revisá la configuración del correo y los registros del hosting antes de repetir la prueba.
 
+### Revisar una publicación sin reinstalar
+
+En el flujo de producción de `main`, escribí `avt.org.ar` y marcá `solo_verificar`. El flujo revisa por lectura qué versión está activa, compara archivos públicos con el paquete de ese commit por HTTPS y controla las direcciones sin parámetros. No instala archivos ni cambia reglas de Apache. La casilla `probar_formulario` solicita un envío real si las comprobaciones pasan. Dejala vacía si solo necesitás diagnosticar el estado del sitio.
+
 ## Desarrollo en dev.avt.org.ar
 
 La rama `dev` alimenta la [demo de AVT](https://dev.avt.org.ar/). El [flujo de desarrollo](../.github/workflows/avt.yml) compila el selector y las dos propuestas con `npm run build:demos` y conserva el paquete durante 14 días. Las demos tienen bloqueada la indexación.

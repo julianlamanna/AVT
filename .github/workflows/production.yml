@@ -8,12 +8,16 @@ on:
   workflow_dispatch:
     inputs:
       confirmar:
-        description: Escribí avt.org.ar para publicar desde main o dejá el campo vacío para probar
+        description: Escribí avt.org.ar para publicar o verificar el sitio activo. Vacío solo comprueba cPanel
         type: string
         required: false
         default: ''
+      solo_verificar:
+        description: Verificar la versión activa sin reinstalar archivos
+        type: boolean
+        default: false
       probar_formulario:
-        description: Enviar una única prueba de contacto después de publicar
+        description: Enviar una única prueba de contacto después de verificar el sitio
         type: boolean
         default: false
 
@@ -82,12 +86,13 @@ jobs:
         env:
           AVT_TARGET: production
           AVT_READ_ONLY: 'true'
+          AVT_REQUIRE_ACTIVE: ${{ inputs.solo_verificar && inputs.confirmar == 'avt.org.ar' }}
           CPANEL_USERNAME: ${{ secrets.AVT_PROD_CPANEL_USERNAME }}
           AVT_ACTIONS: ${{ secrets.AVT_PROD_CPANEL_TOKEN }}
         run: node tools/deploy-cpanel.mjs
 
   publicar:
-    name: Publicar en avt.org.ar
+    name: ${{ inputs.solo_verificar && 'Verificar avt.org.ar sin publicar' || 'Publicar en avt.org.ar' }}
     needs: [comprobar, conexion]
     if: >-
       github.repository == 'julianlamanna/AVT' && github.ref == 'refs/heads/main' &&
@@ -115,6 +120,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - name: Respaldar, instalar y comprobar por HTTPS
+        if: ${{ !inputs.solo_verificar }}
         env:
           AVT_TARGET: production
           AVT_CONFIRM: ${{ inputs.confirmar }}
@@ -122,6 +128,9 @@ jobs:
           CPANEL_USERNAME: ${{ secrets.AVT_PROD_CPANEL_USERNAME }}
           AVT_ACTIONS: ${{ secrets.AVT_PROD_CPANEL_TOKEN }}
         run: node tools/deploy-cpanel.mjs "$RUNNER_TEMP/AVT-production"
+      - name: Comparar la versión activa con el paquete sin modificar cPanel
+        if: inputs.solo_verificar
+        run: node tools/check-live.mjs "$RUNNER_TEMP/AVT-production"
       - name: Probar el envío del formulario publicado
         if: inputs.probar_formulario
         env:
