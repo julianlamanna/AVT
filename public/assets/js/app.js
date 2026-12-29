@@ -52,6 +52,18 @@ function initNavigation() {
   });
 }
 
+function initBackTop() {
+  const link = document.querySelector('.back-top');
+  if (!link) return;
+  function syncVisibility() {
+    const atTop = window.scrollY <= 0;
+    if (link.hidden !== atTop) link.hidden = atTop;
+  }
+  syncVisibility();
+  window.addEventListener('scroll', syncVisibility, { passive: true });
+  window.addEventListener('pageshow', syncVisibility);
+}
+
 const normalizeText = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-AR');
 
 function initNotes() {
@@ -229,6 +241,7 @@ function initSharing() {
 
 initTheme();
 initNavigation();
+initBackTop();
 initNotes();
 initEvents();
 initContact();

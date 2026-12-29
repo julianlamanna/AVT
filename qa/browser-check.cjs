@@ -132,6 +132,40 @@ async function checkEventLayout(page) {
     assert.equal(crumb.decoration, 'none');
   }
 }
+async function checkBackTop(page) {
+  const button = page.locator('.back-top');
+  assert.equal(await button.count(), 1);
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  await button.waitFor({ state: 'hidden' });
+  await page.evaluate(() => window.scrollTo({ top: 1, behavior: 'instant' }));
+  await button.waitFor({ state: 'visible' });
+  assert.equal(await page.evaluate(() => window.scrollY), 1);
+  assert.ok(await button.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return rect.top >= 0 && rect.left >= 0 && rect.bottom <= innerHeight && rect.right <= innerWidth;
+  }), 'Volver arriba debe aparecer dentro de la pantalla al desplazar 1 px');
+  await page.evaluate(() => window.scrollTo({ top: innerHeight, behavior: 'instant' }));
+  await button.click();
+  await page.waitForFunction(() => window.scrollY === 0);
+  await button.waitFor({ state: 'hidden' });
+}
+async function checkNavigation(page, prefix, mobile) {
+  if (mobile) {
+    await page.locator('.menu-toggle').click();
+    await page.locator('#mobile-menu.show').waitFor();
+  }
+  const nav = page.locator(mobile ? '.mobile-nav' : '.desktop-nav');
+  await nav.waitFor();
+  assert.equal(await nav.locator('a[href$="/contacto/"]').count(), 0);
+  assert.equal(await nav.getByRole('link', { name: 'Contacto', exact: true }).count(), 0);
+  const cta = page.locator(mobile ? '#mobile-menu' : '.header-actions').getByRole('link', { name: 'Contactanos', exact: true });
+  await cta.waitFor();
+  assert.equal(await cta.getAttribute('href'), '/' + prefix + 'contacto/');
+  if (mobile) {
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement.classList.contains('menu-toggle'));
+  }
+}
 async function checkEdition(browser, demo) {
   const context = await browser.newContext({ viewport: {width:1440, height:900}, colorScheme:'dark' });
   const page = await context.newPage();
@@ -157,9 +191,12 @@ async function checkEdition(browser, demo) {
   const currentTheme = () => page.locator('html').getAttribute('data-theme');
   await navigate('');
   assert.equal(await currentTheme(),'light');
+  await checkNavigation(page, prefix, false);
+  if (demo === 'demo-1') await checkBackTop(page);
   await theme('dark');
   await page.reload();
   assert.equal(await currentTheme(),'dark');
+  if (demo === 'demo-1') await checkBackTop(page);
   await theme('system');
   await page.emulateMedia({colorScheme:'light'});
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
@@ -186,10 +223,14 @@ async function checkEdition(browser, demo) {
     assert.equal(await footer.locator('.instagram-link').getAttribute('href'), 'https://www.instagram.com/asocvictimastransito/');
   }
   await page.setViewportSize({width:390,height:844});
-  await page.locator('.menu-toggle').click();
-  await page.locator('#mobile-menu.show').waitFor();
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.activeElement.classList.contains('menu-toggle'));
+  await checkNavigation(page, prefix, true);
+  if (demo === 'demo-1') {
+    await checkBackTop(page);
+    await theme('dark');
+    assert.equal(await currentTheme(),'dark');
+    await checkBackTop(page);
+    await theme('light');
+  }
   await page.setViewportSize({width:1440,height:900});
   await navigate('notas/');
   const visible = () => page.locator('[data-note]:visible').count();

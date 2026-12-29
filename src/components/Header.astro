@@ -2,7 +2,7 @@
 import Brand from './Brand.astro';
 const { base, active, modern } = Astro.props;
 const routes = [['Inicio', ''], ['Nosotros', 'nosotros/'], ['Prevención', 'prevencion/'], ['Casos', 'casos/'], ['Notas', 'notas/'], ['Eventos', 'eventos/']];
-if (!modern) routes.push(['Contacto', 'contacto/']);
+const contactCurrent = active === 'contacto/' ? 'page' : undefined;
 const themes = [['light','sun','Claro'],['dark','moon','Oscuro'],['system','desktop','Sistema']];
 ---
 <a class="skip-link" href="#contenido">Saltar al contenido</a>
@@ -13,7 +13,7 @@ const themes = [['light','sun','Claro'],['dark','moon','Oscuro'],['system','desk
       {routes.map(([title, path]) => <a href={base + path} aria-current={active === path ? 'page' : undefined}>{title}</a>)}
     </nav>
     <div class="header-actions">
-      <a href={base + 'contacto/'} class="button">Contactanos <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+      <a href={base + 'contacto/'} class="button" aria-current={contactCurrent}>Contactanos <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
       <details class="theme-control">
         <summary class="icon-button" aria-label="Elegir tema de color" title="Elegir tema"><i class="fa-solid fa-sun" aria-hidden="true"></i></summary>
         <div class="theme-options" role="group" aria-label="Tema de color">
@@ -34,7 +34,7 @@ const themes = [['light','sun','Claro'],['dark','moon','Oscuro'],['system','desk
     <nav class="mobile-nav" aria-label="Navegación móvil">
       {routes.map(([title, path]) => <a href={base + path} aria-current={active === path ? 'page' : undefined}>{title}</a>)}
     </nav>
-    <a href={base + 'contacto/'} class="button">Contactanos <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+    <a href={base + 'contacto/'} class="button" aria-current={contactCurrent}>Contactanos <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
     <p class="small-text muted" style="margin-top:32px">Cada viaje, una oportunidad de cuidarnos.</p>
   </div>
 </div>
