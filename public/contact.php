@@ -6,6 +6,7 @@ declare(strict_types=1);
  * No credentials belong in this repository. PHP 8.1+.
  */
 const CONTACT_EMAIL = ''; // Recipient: or env CONTACT_EMAIL.
+const AVT_MAIL_FILE = ''; // Only the deployment sets this private filename.
 const FROM_EMAIL = '';    // Sender authorized by the hosting domain: or env FROM_EMAIL.
 const FROM_NAME = 'AVT · Sitio web'; // Or env FROM_NAME.
 const MINIMUM_SECONDS = 3;
@@ -121,6 +122,17 @@ session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => $secure, 
 if (!session_start(['use_strict_mode' => true, 'use_only_cookies' => true])) throw new RuntimeException('Session unavailable');
 $_SESSION['tokens'] = array_filter($_SESSION['tokens'] ?? [], static fn($started): bool => is_int($started) && $started > time() - 7200);
 $action = input('action');
+$recipient = getenv('CONTACT_EMAIL') ?: CONTACT_EMAIL;
+$sender = getenv('FROM_EMAIL') ?: FROM_EMAIL;
+$senderName = getenv('FROM_NAME') ?: FROM_NAME;
+if (AVT_MAIL_FILE !== '') {
+    $path = dirname(__DIR__) . '/.avt-mail/' . AVT_MAIL_FILE;
+    if (!is_file($path) || is_link($path)) throw new RuntimeException('Mail configuration unavailable');
+    $recipient = trim((string) @file_get_contents($path));
+    if (!safeEmail($recipient) || !is_callable('mail')) throw new RuntimeException('Mail unavailable');
+    $sender = 'hola@avt.org.ar';
+    $senderName = FROM_NAME;
+}
 if ($action === 'prepare') {
     // Keep several tokens so forms open in separate tabs work independently.
     if (count($_SESSION['tokens']) >= 8) array_shift($_SESSION['tokens']);
@@ -154,9 +166,6 @@ if (!in_array($reason, $reasons, true)) $errors['reason'] = true;
 if (textLength($message) < 10 || textLength($messageRaw) > MAX_MESSAGE_LENGTH) $errors['message'] = true;
 if (input('privacy') !== 'accepted') $errors['privacy'] = true;
 if ($errors) respond(422, ['ok' => false, 'fields' => $errors, 'message' => 'Revisá los campos obligatorios, el email y la extensión del mensaje.']);
-$recipient = getenv('CONTACT_EMAIL') ?: CONTACT_EMAIL;
-$sender = getenv('FROM_EMAIL') ?: FROM_EMAIL;
-$senderName = getenv('FROM_NAME') ?: FROM_NAME;
 if (!safeEmail($recipient) || !safeEmail($sender) || preg_match('/[\r\n\x00]/', $senderName) || strlen($senderName) > 200 || str_ends_with($recipient, '.invalid') || str_ends_with($sender, '.invalid')) {
     respond(503, ['ok' => false, 'message' => 'El envío de consultas todavía no está habilitado. Por favor, intentá más adelante.']);
 }

@@ -18,19 +18,24 @@ const images = [
   ['80.jpg', 'avt-campana-alcohol-conduccion-prevencion', 'Campaña de prevención sobre alcohol y conducción'],
   ['84.jpg', 'avt-arte-educacion-seguridad-vial', 'Obra educativa de concientización sobre seguridad vial'],
   ['58.jpg', 'viviam-perrone-seguridad-vial-avt', 'Viviam Perrone durante una actividad pública de concientización'],
+  ['JUL_1292.JPG', 'viviam-perrone-legislatura-portena-presentacion-avt', 'Viviam Perrone sostiene un micrófono y lleva un retrato de Kevin Sedano en la Legislatura porteña.',
+    { left: 752, top: 648, width: 3280, height: 4100 }],
 ];
 const manifest = {};
 let originalBytes = 0, webBytes = 0;
-for (const [original, name, alt] of images) {
+for (const [original, name, alt, crop] of images) {
   const input = await readFile(join(resolve(source), original));
   originalBytes += input.length;
-  const target = new URL(`../public/assets/images/${name}.webp`, import.meta.url);
-  const result = await sharp(input).rotate().resize({ width: 1440, withoutEnlargement: true }).webp({ quality: 84, effort: 6 }).toFile(target.pathname.replace(/^\/(\w:)/, '$1'));
+  const photo = sharp(input).rotate();
+  if (crop) photo.extract(crop);
+  const directory = new URL(original === '58.jpg' ? '../demos/public/assets/images/' : '../public/assets/images/', import.meta.url);
+  const target = new URL(`${name}.webp`, directory);
+  const result = await photo.clone().resize({ width: 1440, withoutEnlargement: true }).webp({ quality: 84, effort: 6 }).toFile(target.pathname.replace(/^\/(\w:)/, '$1'));
   const entry = { file: `${name}.webp`, alt, width: result.width, height: result.height, bytes: result.size };
   webBytes += result.size;
   if (result.width > 640) {
-    const small = new URL(`../public/assets/images/${name}-small.webp`, import.meta.url);
-    const resized = await sharp(input).rotate().resize({ width: 640 }).webp({ quality: 82, effort: 6 }).toFile(small.pathname.replace(/^\/(\w:)/, '$1'));
+    const small = new URL(`${name}-small.webp`, directory);
+    const resized = await photo.clone().resize({ width: 640 }).webp({ quality: 82, effort: 6 }).toFile(small.pathname.replace(/^\/(\w:)/, '$1'));
     entry.small = { file: `${name}-small.webp`, width: resized.width, height: resized.height, bytes: resized.size };
   }
   manifest[original] = entry;

@@ -106,5 +106,18 @@
     "width": 470,
     "height": 269,
     "bytes": 33844
+  },
+  "JUL_1292.JPG": {
+    "file": "viviam-perrone-legislatura-portena-presentacion-avt.webp",
+    "alt": "Viviam Perrone sostiene un micrófono y lleva un retrato de Kevin Sedano en la Legislatura porteña.",
+    "width": 1440,
+    "height": 1800,
+    "bytes": 144636,
+    "small": {
+      "file": "viviam-perrone-legislatura-portena-presentacion-avt-small.webp",
+      "width": 640,
+      "height": 800,
+      "bytes": 45760
+    }
   }
 }

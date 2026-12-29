@@ -11,7 +11,7 @@ try {
       await Promise.all(Array.from(document.images).filter(el => el.loading !== 'lazy').map(el => el.decode()));
     });
     const screenshot = await page.screenshot();
-    await sharp(screenshot).webp({ quality: 91 }).toFile('public/assets/images/' + demo + '.webp');
+    await sharp(screenshot).webp({ quality: 91 }).toFile('demos/public/assets/images/' + demo + '.webp');
   }
 } finally {
   await browser.close();

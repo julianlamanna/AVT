@@ -5,7 +5,7 @@ export const site = {
   name: 'Asociación de Víctimas de Tránsito',
   description: 'Prevención, educación vial, concientización y comunidad en Argentina. La experiencia de las víctimas de tránsito transformada en acciones para cuidar la vida.',
   motto: 'Prevenir para llegar. Llegar para vivir.',
-  canonicalBase: 'https://dev.avt.org.ar', // Subdominio de desarrollo autorizado; mantiene noindex.
+  canonicalBase: 'https://avt.org.ar',
   history: 'Comenzamos esta actividad a partir del fallecimiento de Kevin Sedano, de 14 años, sobre la Av. del Libertador, en Vicente López, Buenos Aires. Esa experiencia nos impulsa a convertir el dolor de la pérdida en prevención.',
 };
 export const categories = ['Todas', 'Prevención vial', 'Interés general', 'Historias', 'Víctimas de tránsito', 'Educación', 'Novedades', 'Eventos'];

@@ -10,7 +10,8 @@ function initTheme() {
     root.dataset.themePreference = preference;
     root.dataset.theme = dark ? 'dark' : 'light';
     root.dataset.bsTheme = root.dataset.theme;
-    document.querySelector('meta[name="theme-color"]').content = dark ? '#202521' : '#fcfaf5';
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    themeColor.content = dark ? (themeColor.dataset.dark || '#202521') : '#fcfaf5';
     choices.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.themeChoice === preference)));
     control.querySelector('summary i').className = `fa-solid fa-${dark ? 'moon' : 'sun'}`;
     if (save) {
@@ -46,7 +47,7 @@ function initNavigation() {
   menu.addEventListener('shown.bs.offcanvas', () => toggle.setAttribute('aria-expanded', 'true'));
   menu.addEventListener('hidden.bs.offcanvas', () => toggle.setAttribute('aria-expanded', 'false'));
   // Close the mobile dialog when rotating into the desktop navigation breakpoint.
-  matchMedia(location.pathname.startsWith('/demo-2/') ? '(min-width: 1100px)' : '(min-width: 992px)').addEventListener('change', event => {
+  matchMedia(`(min-width: ${menu.dataset.desktopWidth}px)`).addEventListener('change', event => {
     if (event.matches) window.bootstrap?.Offcanvas.getInstance(menu)?.hide();
   });
 }
@@ -91,7 +92,7 @@ function initNotes() {
       ['q', 'categoria', 'orden'].forEach(key => next.searchParams.delete(key));
       if (search.value.trim()) next.searchParams.set('q', search.value.trim());
       if (category.value !== 'Todas') next.searchParams.set('categoria', category.value);
-      if (sort.value !== 'newest') next.searchParams.set('orden', sort.value);
+      if (sort.selectedIndex !== 0) next.searchParams.set('orden', sort.value);
       history.replaceState(null, '', next);
     }
   }
@@ -110,18 +111,24 @@ function initNotes() {
     firstNew?.querySelector('a')?.focus({ preventScroll: true });
   });
   listing.querySelector('[data-reset-filters]').addEventListener('click', () => {
-    search.value = ''; category.value = 'Todas'; sort.value = 'newest'; resetLimit(); search.focus();
+    search.value = ''; category.value = 'Todas'; sort.selectedIndex = 0; resetLimit(); search.focus();
   });
   render(false);
 }
 
 function initEvents() {
   const listing = document.querySelector('[data-events-list]');
+  const featured = document.querySelectorAll('[data-event-day]');
+  if (!listing && !featured.length) return;
+  // ISO calendar day in Argentina, independent of the visitor's time zone.
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  featured.forEach(label => {
+    label.textContent = label.dataset.eventDay < today ? 'Evento pasado' :
+      label.dataset.eventDay === today ? 'Evento de hoy' : 'Próximo evento';
+  });
   if (!listing) return;
   const cards = [...listing.querySelectorAll('[data-event]')];
   const controls = [...listing.querySelectorAll('[data-event-period]')];
-  // ISO calendar day in Argentina, independent of the visitor's time zone.
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   function render(period) {
     let count = 0;
     cards.forEach(card => {
@@ -133,7 +140,7 @@ function initEvents() {
     const empty = listing.querySelector('[data-event-empty]');
     empty.hidden = count > 0;
     empty.querySelector('h2').textContent = period === 'past' ? 'No hay eventos anteriores publicados.' : 'No hay próximos eventos publicados.';
-    listing.querySelector('[data-event-count]').textContent = `${count} ${count === 1 ? 'evento' : 'eventos'} · ${period === 'past' ? 'Archivo' : 'Incluye propuestas FPO con fecha a confirmar'}`;
+    listing.querySelector('[data-event-count]').textContent = `${count} ${count === 1 ? 'evento' : 'eventos'} · ${period === 'past' ? 'Archivo' : 'Agenda'}`;
   }
   controls.forEach(button => button.addEventListener('click', () => render(button.dataset.eventPeriod)));
   render('upcoming');

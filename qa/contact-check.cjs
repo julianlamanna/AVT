@@ -8,6 +8,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const workspace = path.resolve(__dirname, '../dist');
+const demos = process.argv.includes('--demos');
 const checks = [];
 checks.push = function(...items) { items.forEach(item=>console.log('PASS: ' + item)); return Array.prototype.push.apply(this,items); };
 const processes = [];
@@ -118,9 +119,10 @@ const valid = token => ({action:'send',token,name:'Persona de prueba',email:'rep
   assert.equal((await configuredSend(valid(rejectToken))).status,503); checks.push('SMTP failure returns JSON error, never success');
   rejectMail = false;
 
-  browser = await chromium.launch({channel:'chrome',headless:true});
+  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
   const page = await browser.newPage({viewport:{width:390,height:844}});
-  await page.goto('http://127.0.0.1:8083/demo-2/contacto/?motivo=Eventos&evento=Prueba%20local');
+  await page.goto(`http://127.0.0.1:8083/${demos ? 'demo-2/' : ''}contacto/?motivo=Eventos&evento=Prueba%20local`);
+  assert.equal(await page.locator('[data-contact-form]').getAttribute('action'), '/contact.php');
   assert.equal(await page.locator('#contact-reason').inputValue(),'Eventos');
   await page.locator('#contact-name').fill('Prueba del navegador');
   await page.locator('#contact-email').fill('browser@example.test');
@@ -132,7 +134,7 @@ const valid = token => ({action:'send',token,name:'Persona de prueba',email:'rep
   assert.equal(await page.locator('#contact-name').inputValue(),'');
   assert.equal(await page.locator('button[type="submit"]').isDisabled(),false);
   assert.equal(captures.length,2); checks.push('Browser AJAX success, prefilled event reason, accessible feedback, reset and button restored');
-  await page.goto('http://127.0.0.1:8082/demo-1/contacto/');
+  await page.goto(`http://127.0.0.1:8082/${demos ? 'demo-1/' : ''}contacto/`);
   await page.locator('#contact-name').fill('Prueba del navegador');
   await page.locator('#contact-email').fill('browser@example.test');
   await page.locator('#contact-reason').selectOption('Consulta general');

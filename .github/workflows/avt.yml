@@ -1,8 +1,8 @@
-name: AVT
+name: AVT · Desarrollo
 
 on:
   push:
-    branches: [main, dev]
+    branches: [dev]
   pull_request:
     branches: [main, dev]
   workflow_dispatch:
@@ -37,9 +37,11 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --no-audit --no-fund
-      - run: npm run build
-      - run: npm test
+      - run: npm run build:demos
+      - run: npm test -- --demos
       - run: node --test tools/deploy-cpanel.test.mjs
+        env:
+          AVT_TARGET: dev
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: AVT
@@ -77,5 +79,6 @@ jobs:
         env:
           CPANEL_USERNAME: ${{ secrets.CPANEL_USERNAME }}
           AVT_ACTIONS: ${{ secrets.AVT_ACTIONS }}
+          AVT_TARGET: dev
           AVT_SOLO_CACHE: ${{ inputs.solo_cache }}
         run: node tools/deploy-cpanel.mjs "$RUNNER_TEMP/AVT"

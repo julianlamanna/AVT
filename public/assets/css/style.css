@@ -223,11 +223,7 @@ figure { margin: 0; }
 .xerif-logo { width: 78px; height: auto; transform-origin: 24% 72%; transition: transform .34s cubic-bezier(.2,.8,.25,1.45); }
 .xerif-credit:is(:hover,:focus-visible) .xerif-logo { transform: translate(3px,-3px) rotate(-7deg) scale(1.1); }
 [data-theme='dark'] .xerif-logo { filter: invert(1); }
-.demo-nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 24px; font-size: 15px; font-weight: 700; margin-top: 28px; }
-.demo-nav a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
-.demo-nav i { font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .xerif-credit:is(:hover,:focus-visible) .xerif-logo { transform: none; } }
-.dev-label { text-align: center; padding: 9px 20px; margin: 4px 0 0; font-size: 13px; color: var(--color-muted); }
 .page-hero { padding: 70px 0 65px; }
 .page-hero h1 { max-width: 1030px; }
 .page-hero .lead { max-width: 720px; }
