@@ -69,6 +69,15 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Comprobar la respuesta pública antes de la instalación
+        run: |
+          node --input-type=module <<'JS'
+          try {
+            const response = await fetch('https://avt.org.ar/', { redirect: 'manual', signal: AbortSignal.timeout(15000) });
+            const regional = response.status === 403 && /prohibido el acceso desde su ubicaci/i.test(await response.text());
+            console.log('Portada antes de instalar, HTTP ' + response.status + (regional ? ' con restricción geográfica' : ''));
+          } catch { console.log('Sin respuesta HTTPS de la portada previa.'); }
+          JS
       - name: Consultar dominios y archivos sin modificarlos
         env:
           AVT_TARGET: production

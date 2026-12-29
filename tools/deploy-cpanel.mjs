@@ -105,8 +105,10 @@ export async function deploy(files, env, request = fetch, report = console.log) 
         method: body ? 'POST' : 'GET', body, redirect: 'error', signal: AbortSignal.timeout(45000),
         headers: { Authorization: 'cpanel ' + user + ':' + token, Accept: 'application/json' },
       });
-    } catch {
-      throw new Error('Conexión interrumpida con cPanel. Revisá el certificado y el acceso HTTPS al puerto 2083.');
+    } catch (error) {
+      const code = error.cause?.code;
+      const reason = ['UND_ERR_CONNECT_TIMEOUT', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID'].includes(code) ? ' (' + code + ')' : '';
+      throw new Error('Conexión interrumpida con cPanel' + reason + '. Revisá el certificado y el acceso HTTPS al puerto 2083.');
     }
     if (res.status === 401 || res.status === 403) throw new Error('Acceso denegado por cPanel. Revisá el usuario, el token y sus permisos.');
     if (!res.ok) throw new Error(`cPanel respondió HTTP ${res.status} en ${path}.`);
@@ -145,37 +147,58 @@ export async function deploy(files, env, request = fetch, report = console.log) 
   const root = home + '/' + folder;
   // Se informa la clase de alias, nunca su nombre. Un alias desconocido sigue bloqueando la publicación.
   const allowed = [host, 'www.' + host];
-  const aliases = row => String(row.serveralias || '').toLowerCase().split(/\s+/).filter(Boolean);
-  if (readOnly) {
-    const extra = domains.filter(row => row.documentroot === root)
-      .flatMap(row => [row.domain, ...aliases(row)]).filter(alias => alias && !allowed.includes(alias));
-    if (extra.length) {
-      report(extra.every(alias => /^(?:mail|webmail|cpanel|webdisk|cpcontacts|cpcalendars|autodiscover|whm|ftp)\.avt\.org\.ar$/i.test(alias))
-        ? 'Los alias adicionales coinciden con nombres de servicio del dominio.'
-        : 'Hay alias adicionales que no corresponden a servicios conocidos del dominio.');
+  const aliases = row => String(row.serveralias || '').toLowerCase().split(/[\s,]+/).filter(Boolean).map(a => a.replace(/\.$/, ''));
+  const service = alias => /^(?:mail|webmail|cpanel|webdisk|cpcontacts|cpcalendars|autodiscover|whm|ftp)\.avt\.org\.ar$/.test(alias);
+  const shared = [];
+  for (const row of domains) {
+    if (!row.documentroot) continue;
+    const other = posix.resolve('/', row.documentroot);
+    if (other !== root) {
+      if (other.startsWith(root + '/') || root.startsWith(other + '/')) shared.push('raíz anidada');
+      continue;
+    }
+    if (!allowed.includes(row.domain)) shared.push('otro dominio con la misma raíz');
+    for (const alias of aliases(row)) {
+      if (allowed.includes(alias)) continue;
+      if (!production) {
+        if (['avt.org.ar', 'www.avt.org.ar'].includes(alias)) shared.push('producción');
+        continue;
+      }
+      // Solo son válidos como alias del dominio principal, nunca como otro sitio con la misma raíz.
+      if (row.domain === host && service(alias)) {
+        if (readOnly) report('Alias de servicio propio de AVT reconocido.');
+        continue;
+      }
+      const label = alias === 'dev.avt.org.ar' ? 'alias de desarrollo'
+        : alias.startsWith('*.') ? 'alias comodín'
+        : alias.endsWith('.avt.org.ar') ? 'otro subdominio de AVT'
+        : /(?:^|\.)avt\.org\.ar\./.test(alias) ? 'alias con sufijo externo'
+        : /(?:^|\.)(?:cpanel\.site|cpanel\.net|nuthost\.com|ferozo\.com|servidoraweb\.net|servidoraweb\.com)$/.test(alias) ? 'alias de proveedor'
+        : !/^[\w.-]+$/.test(alias) ? 'formato de alias no reconocido'
+        : alias.startsWith('www.') ? 'alias www externo' : 'otro alias externo';
+      shared.push(label);
     }
   }
-  const shared = domains.some(row => {
-    if (!row.documentroot) return false;
-    const other = posix.resolve('/', row.documentroot);
-    if (other !== root) return other.startsWith(root + '/') || root.startsWith(other + '/');
-    if (!allowed.includes(row.domain)) return true;
-    if (production) return aliases(row).some(alias => !allowed.includes(alias));
-    return aliases(row).some(alias => alias === 'avt.org.ar' || alias === 'www.avt.org.ar');
-  });
+  if (readOnly && shared.length) report('Conflictos del dominio sin divulgar nombres: ' + shared.join(', ') + '.');
   if (!/^\/home\d*\/[\w-]+$/.test(home) || posix.basename(home) !== user || site.documentroot !== root) {
     throw new Error('No se pudo confirmar el directorio exclusivo de ' + host + '. Revisá la cuenta y la raíz en Dominios.');
   }
-  if (shared) throw new Error('Se requiere un directorio exclusivo. Revisá los alias y las raíces compartidas o anidadas.');
+  const conflict = 'Se requiere un directorio exclusivo. Revisá los alias y las raíces compartidas o anidadas.';
+  if (shared.length && !readOnly) throw new Error(conflict);
   const homeDirs = await list(home);
   if (homeDirs.get(folder) !== 'dir') throw new Error('No se encontró el directorio exclusivo esperado para ' + host + '.');
   if (production && homeDirs.has('.avt-mail') && homeDirs.get('.avt-mail') !== 'dir') throw new Error('El directorio privado de contacto es inválido.');
   const existing = await list(root);
   if (readOnly) {
     report('La raíz de avt.org.ar coincide con public_html y se pudo consultar su contenido.');
+    report('Archivos iniciales de la raíz: ' + (['.htaccess', 'index.html', 'index.php', 'index.htm', 'default.html', 'assets'].filter(name => existing.has(name)).join(', ') || 'ninguno de los índices o recursos previstos') + '.');
     report(existing.has('contact.php') ? 'Existe contact.php. Se validará su procedencia.' : 'No existe contact.php.');
   }
   const managed = [...sections, 'assets', '_astro'];
+  if (shared.length) {
+    if (!existing.has('index.html') && !existing.has('index.php') && !managed.some(name => existing.has(name))) report('No se detectó una portada ni carpetas del sitio.');
+    throw new Error(conflict);
+  }
   for (const name of [...managed, ...config, 'demo-1', 'demo-2', 'index.html']) {
     const expected = name.includes('.') ? 'file' : 'dir';
     if (existing.has(name) && existing.get(name) !== expected) throw new Error('Tipo inesperado en el destino: ' + name);

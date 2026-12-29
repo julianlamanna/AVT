@@ -24,7 +24,7 @@ En **Actions → AVT · Producción → Run workflow**, seleccioná `main`, dej�
 
 La prueba autentica la cuenta por HTTPS en `avt.org.ar:2083` y consulta la configuración del dominio y los archivos de la raíz. Comprueba que el destino sea `~/public_html/`, que esté reservado para AVT y que pueda instalarse la portada. No sube ni mueve archivos, no purga cachés y no envía correos. Una lectura exitosa acredita el acceso de consulta. Los permisos de escritura y la entrega del correo se comprueban por separado.
 
-Si la autenticación falla, revisá las credenciales y la vigencia del token. Si la cuenta se autentica pero el destino se rechaza, revisá en cPanel las raíces compartidas o anidadas, los alias y los archivos existentes. El flujo admite `www.avt.org.ar` como alias y se detiene ante una portada ajena, otro índice incompatible, carpetas de demos o un `.htaccess` con `noindex`. La instalación inicial admite una raíz sin `index.html` si las carpetas gestionadas están libres. No borres archivos para forzar la validación.
+Si la autenticación falla, revisá las credenciales y la vigencia del token. Si la cuenta se autentica pero el destino se rechaza, revisá en cPanel las raíces compartidas o anidadas, los alias y los archivos existentes. El flujo admite `www.avt.org.ar` y los alias de servicio de cPanel del propio dominio y se detiene ante una portada ajena, otro índice incompatible, carpetas de demos o un `.htaccess` con `noindex`. La instalación inicial admite una raíz sin `index.html` si las carpetas gestionadas están libres. No borres archivos para forzar la validación.
 
 ### Publicar y verificar el formulario
 

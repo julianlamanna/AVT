@@ -261,8 +261,20 @@ if (production) {
     }
   });
 
+  test('Admite los alias de servicio de AVT solo dentro del dominio principal', async () => {
+    const { disk, request } = hosting({ alias: 'www.avt.org.ar.,mail.avt.org.ar cpanel.avt.org.ar' });
+    await deploy(null, check, request, () => {});
+    assert.deepEqual(disk, initial);
+    await deploy(files, env, request, () => {});
+    for (const alias of ['mail.avt.org.ar otro.example', '*.avt.org.ar', 'mail.avt.org.ar.ajeno.example', 'prensa.avt.org.ar']) {
+      const blocked = hosting({ alias });
+      await assert.rejects(deploy(files, env, blocked.request, () => {}), /directorio exclusivo/);
+      assert.deepEqual(blocked.disk, initial);
+    }
+  });
+
   test('El diagnóstico clasifica alias y páginas de cortesía sin revelar información ni habilitar cambios', async () => {
-    for (const [alias, pattern] of [['mail.avt.org.ar', /coinciden con nombres de servicio/], ['otro.example', /no corresponden/]]) {
+    for (const [alias, pattern] of [['dev.avt.org.ar', /alias de desarrollo/], ['otro.example', /alias externo/]]) {
       const { disk, request } = hosting({ alias });
       const log = [];
       await assert.rejects(deploy(null, check, request, line => log.push(line)), /directorio exclusivo/);
