@@ -54,7 +54,7 @@ const org = { '@context':'https://schema.org', '@type':'Organization', name:mode
     </>}
     <script is:inline type="application/ld+json" set:html={JSON.stringify(org).replaceAll('<', '\\u003c')} />
     <script is:inline defer src="/assets/vendor/bootstrap.min.js"></script>
-    <script is:inline defer src="/assets/js/app.js"></script>
+    <script is:inline defer src="/assets/js/app.js?v=2"></script>
   </head>
   <body id={modern ? undefined : 'arriba'}>
     <Header {base} {active} {modern}/>

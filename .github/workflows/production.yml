@@ -12,6 +12,10 @@ on:
         type: string
         required: false
         default: ''
+      probar_formulario:
+        description: Enviar una única prueba de contacto después de publicar
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,9 +53,33 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  conexion:
+    name: Verificar acceso a cPanel y destino (solo lectura)
+    if: >-
+      github.repository == 'julianlamanna/AVT' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && (inputs.confirmar == '' || inputs.confirmar == 'avt.org.ar')
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Consultar dominios y archivos sin modificarlos
+        env:
+          AVT_TARGET: production
+          AVT_READ_ONLY: 'true'
+          CPANEL_USERNAME: ${{ secrets.AVT_PROD_CPANEL_USERNAME }}
+          AVT_ACTIONS: ${{ secrets.AVT_PROD_CPANEL_TOKEN }}
+        run: node tools/deploy-cpanel.mjs
+
   publicar:
     name: Publicar en avt.org.ar
-    needs: comprobar
+    needs: [comprobar, conexion]
     if: >-
       github.repository == 'julianlamanna/AVT' && github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' && inputs.confirmar == 'avt.org.ar'
@@ -81,6 +109,12 @@ jobs:
         env:
           AVT_TARGET: production
           AVT_CONFIRM: ${{ inputs.confirmar }}
+          AVT_PROD_CONTACT_EMAIL: ${{ secrets.AVT_PROD_CONTACT_EMAIL }}
           CPANEL_USERNAME: ${{ secrets.AVT_PROD_CPANEL_USERNAME }}
           AVT_ACTIONS: ${{ secrets.AVT_PROD_CPANEL_TOKEN }}
         run: node tools/deploy-cpanel.mjs "$RUNNER_TEMP/AVT-production"
+      - name: Probar el envío del formulario publicado
+        if: inputs.probar_formulario
+        env:
+          AVT_CONFIRM: ${{ inputs.confirmar }}
+        run: node tools/test-contact-live.mjs

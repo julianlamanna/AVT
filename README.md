@@ -1,6 +1,6 @@
 # AVT Argentina
 
-El sitio de la Asociación de Víctimas de Tránsito de Argentina se genera con Astro 6.3.8. La compilación predeterminada abre el diseño original en `https://avt.org.ar/` y genera 27 páginas con rutas directas. El selector y la segunda propuesta se incluyen únicamente en la compilación de desarrollo.
+El sitio de la Asociación de Víctimas de Tránsito de Argentina se genera con Astro 6.3.8. La compilación predeterminada abre el diseño original en `https://avt.org.ar/` y genera 20 páginas con rutas directas. Hay nueve páginas principales, nueve notas y dos fichas de agenda. El selector, la segunda propuesta, las historias de muestra y los eventos ficticios quedan reservados para desarrollo.
 
 | Destino | Compilación | Verificación | Inicio |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ Abrí el [sitio local](http://127.0.0.1:8080/). También podés usar `npm run de
 - `src/pages/[...route].astro` genera el sitio público. Las rutas de desarrollo viven en `demos/pages/`. Ambas compilaciones usan la plantilla `src/components/SitePage.astro`.
 - Editá los textos en `data/content.mjs` y `data/institutional.mjs`. Los bloques comunes viven en `src/pages.mjs` y `src/institutional.mjs`. El manifiesto de fotos está en `data/client-images.json`.
 - Los estilos de base viven en `public/assets/css/style.css`. El diseño original agrega `original.css` y, en Nosotros, `team.css`. Los recursos exclusivos de las demos están en `demos/public/`.
-- Los destacados, los perfiles del equipo y los canales de contacto del diseño original viven en `data/original.mjs`. Las plantillas de los destacados y del equipo están en `src/highlights.mjs` y `src/team.mjs`. Los promedios de la misión usan la [estimación de la OMS para 2025](https://www.who.int/es/news-room/fact-sheets/detail/road-traffic-injuries). El dato histórico de 2021 corresponde al [informe de 2023](https://www.who.int/es/publications/i/item/9789240086517).
+- La agenda pública, los textos de las notas y de prevención, los perfiles del equipo y los canales de contacto del diseño original viven en `data/original.mjs`. Las plantillas de los destacados y del equipo están en `src/highlights.mjs` y `src/team.mjs`. Los promedios de la misión usan la [estimación de la OMS para 2025](https://www.who.int/es/news-room/fact-sheets/detail/road-traffic-injuries). El dato histórico de 2021 corresponde al [informe de 2023](https://www.who.int/es/publications/i/item/9789240086517).
 - `npm test` valida la compilación, las rutas, los recursos, las anclas, las marcas y las etiquetas de indexación. Para simular la publicación y la recuperación ante errores, ejecutá `node --test tools/deploy-cpanel.test.mjs`. Para simular el subdominio después de compilar las demos, definí `AVT_TARGET=dev` al ejecutar la prueba.
 - Para revisar el sitio con Chrome instalado, iniciá `node qa/serve.cjs` en otra terminal tras la compilación. Abrí [la vista de pruebas](http://127.0.0.1:8081/) o ejecutá `npm run test:browser`. Las pruebas cubren navegación, galería, filtros, temas, tamaños de pantalla y auditorías automáticas de accesibilidad.
 - Para las demos, agregá `-- --demos` a las pruebas de navegador o contacto. Con las demos compiladas y el servidor activo, `npm run previews` renueva las capturas del selector para la próxima ejecución de `npm run build:demos`.
@@ -37,13 +37,13 @@ Abrí el [sitio local](http://127.0.0.1:8080/). También podés usar `npm run de
 
 ## Hosting
 
-La [guía de publicación](docs/publicacion.md) detalla ambos flujos de GitHub Actions. Solo se publica en producción por ejecución manual desde `main`, con confirmación del dominio y credenciales específicas. Los cambios en `feature/production` solo ejecutan pruebas.
+La [guía de publicación](docs/publicacion.md) explica cómo configurar los secretos del entorno `production`. Los cambios en `feature/production` y `main` ejecutan pruebas automáticas. En **Actions → AVT · Producción → Run workflow**, elegí `main` y dejá `confirmar` vacío para comprobar la conexión a cPanel y la raíz del sitio en modo de solo lectura. Para publicar, iniciá otra ejecución con `confirmar` igual a `avt.org.ar`. La comprobación de cPanel se repite antes de instalar la versión.
 
-## Contenido pendiente
+## Contenidos y correo
 
-El sitio de producción admite indexación. Las demos mantienen `noindex, nofollow`. Antes del lanzamiento, revisá las notas, las historias, la agenda y los recursos identificados como FPO, aprobá la política de privacidad y los términos de uso con AVT y confirmá los permisos de las fotos.
+El sitio público admite indexación. La sección Casos explica cómo contactar a la asociación. Publicá testimonios únicamente con autorización de sus protagonistas. Antes del lanzamiento, revisá la política de privacidad y los términos de uso con AVT y confirmá los permisos de las fotos. Las demos mantienen `noindex, nofollow`.
 
-Para activar el correo, configurá `CONTACT_EMAIL` y `FROM_EMAIL` en el servidor. El remitente debe estar autorizado por el hosting. El formulario usa `mail()`, reserva la dirección del visitante para `Reply-To` e informa que el envío está deshabilitado cuando falta la configuración. Antes de abrir el servicio al público, probá la entrega en la casilla institucional.
+El formulario usa `mail()` con `hola@avt.org.ar` como remitente y la dirección del visitante en `Reply-To`. La casilla de destino se configura mediante el secreto `AVT_PROD_CONTACT_EMAIL` y se guarda en `~/.avt-mail/`, fuera de la raíz pública. Si marcás `probar_formulario` al publicar, el flujo envía un único mensaje de prueba tras el despliegue. Confirmá su recepción en la casilla de destino.
 
 ## Materiales
 

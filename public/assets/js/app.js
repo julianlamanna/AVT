@@ -92,7 +92,7 @@ function initNotes() {
       ['q', 'categoria', 'orden'].forEach(key => next.searchParams.delete(key));
       if (search.value.trim()) next.searchParams.set('q', search.value.trim());
       if (category.value !== 'Todas') next.searchParams.set('categoria', category.value);
-      if (sort.value !== 'newest') next.searchParams.set('orden', sort.value);
+      if (sort.selectedIndex !== 0) next.searchParams.set('orden', sort.value);
       history.replaceState(null, '', next);
     }
   }
@@ -111,7 +111,7 @@ function initNotes() {
     firstNew?.querySelector('a')?.focus({ preventScroll: true });
   });
   listing.querySelector('[data-reset-filters]').addEventListener('click', () => {
-    search.value = ''; category.value = 'Todas'; sort.value = 'newest'; resetLimit(); search.focus();
+    search.value = ''; category.value = 'Todas'; sort.selectedIndex = 0; resetLimit(); search.focus();
   });
   render(false);
 }
@@ -140,7 +140,7 @@ function initEvents() {
     const empty = listing.querySelector('[data-event-empty]');
     empty.hidden = count > 0;
     empty.querySelector('h2').textContent = period === 'past' ? 'No hay eventos anteriores publicados.' : 'No hay próximos eventos publicados.';
-    listing.querySelector('[data-event-count]').textContent = `${count} ${count === 1 ? 'evento' : 'eventos'} · ${period === 'past' ? 'Archivo' : 'Incluye propuestas FPO con fecha a confirmar'}`;
+    listing.querySelector('[data-event-count]').textContent = `${count} ${count === 1 ? 'evento' : 'eventos'} · ${period === 'past' ? 'Archivo' : 'Agenda'}`;
   }
   controls.forEach(button => button.addEventListener('click', () => render(button.dataset.eventPeriod)));
   render('upcoming');

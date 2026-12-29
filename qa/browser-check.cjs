@@ -4,9 +4,12 @@ const { default: AxeBuilder } = require('@axe-core/playwright');
 const { writeFileSync } = require('node:fs');
 const assert = require('node:assert/strict');
 const manifest = require('../data/client-images.json');
+const { highlights } = require('../data/original.mjs');
 const baseURL = 'http://127.0.0.1:8081/';
 const demos = process.argv.includes('--demos');
-const routes = ['', 'notas/', 'notas/cada-viaje-empieza-antes-de-salir/', 'eventos/', 'eventos/dia-mundial-en-recuerdo-2026/', 'nosotros/', 'prevencion/', 'casos/', 'casos/historia-fpo-01/', 'contacto/', 'privacidad/', 'terminos/'];
+const routes = ['', 'notas/', 'notas/cada-viaje-empieza-antes-de-salir/', 'eventos/', 'eventos/dia-mundial-en-recuerdo-2026/', 'nosotros/', 'prevencion/', 'casos/', 'contacto/', 'privacidad/', 'terminos/'];
+const sampleCase = 'casos/historia-fpo-01/';
+if (demos) routes.push(sampleCase);
 const widths = [320, 360, 390, 768, 1024, 1100, 1280, 1440, 1920];
 const report = { layouts: 0, audits: 0, failures: [] };
 
@@ -144,6 +147,7 @@ async function checkEdition(browser, demo) {
     if (!demos) {
       assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), 'https://avt.org.ar/' + route);
       assert.equal(await page.locator('.demo-nav, .dev-label, a[href*="/demo-1/"], a[href*="/demo-2/"]').count(), 0, url);
+      assert.doesNotMatch(await page.locator('body').innerText(), /\bdemos?\b|\bfpo\b|volver al selector|versión (?:en|de) desarrollo|de muestra|maqueta|a confirmar/i, url);
     }
   };
   const theme = async choice => {
@@ -196,12 +200,19 @@ async function checkEdition(browser, demo) {
   assert.equal(await visible(),2);
   await page.locator('#note-search').fill('EDUCACION');
   await page.waitForFunction(() => document.querySelectorAll('[data-note]:not([hidden])').length === 1);
+  const sort = page.locator('#note-sort');
+  const orders = demos ? ['newest','oldest','az','za'] : ['az','za'];
+  assert.deepEqual(await sort.locator('option').evaluateAll(options => options.map(option => option.value)), orders);
+  await sort.selectOption('za');
   await page.locator('#note-search').fill('zzzzzzzzzz');
   await page.locator('[data-empty]').waitFor();
   await page.locator('[data-reset-filters]').click();
   assert.equal(await visible(),6);
-  for (const order of ['az','za','oldest','newest']) {
-    await page.locator('#note-sort').selectOption(order);
+  assert.equal(await sort.inputValue(), orders[0]);
+  assert.equal(page.url(), baseURL + prefix + 'notas/');
+  for (const order of orders) {
+    await sort.selectOption(order);
+    assert.equal(new URL(page.url()).searchParams.get('orden'), order === orders[0] ? null : order);
     const values = await page.locator('[data-note]:visible').evaluateAll((cards, sort) => cards.map(c => c.dataset[sort === 'az' || sort === 'za' ? 'title' : 'date']), order);
     const expected = [...values].sort((a,b) => a.localeCompare(b,'es',{sensitivity:'base'}));
     if (order === 'za' || order === 'newest') expected.reverse();
@@ -209,6 +220,10 @@ async function checkEdition(browser, demo) {
   }
   await navigate('eventos/');
   const total = await page.locator('[data-event]').count();
+  if (!demos) {
+    const links = await page.locator('[data-event] a').evaluateAll(items => items.map(link => link.pathname));
+    assert.deepEqual(links, highlights.map(event => '/eventos/' + event.slug + '/'));
+  }
   const upcoming = await page.locator('[data-event]:visible').count();
   await page.locator('[data-event-period="past"]').click();
   assert.equal(await page.locator('[data-event]:visible').count(), total - upcoming);
@@ -223,7 +238,7 @@ async function checkEdition(browser, demo) {
   } else {
     await page.locator('.site-header .brand').click();
     await page.waitForURL(baseURL);
-    for (const path of ['demo-1/', 'demo-2/']) {
+    for (const path of ['demo-1/', 'demo-2/', sampleCase, 'eventos/charlas-de-educacion-vial/']) {
       const res = await context.request.get(baseURL + path, { maxRedirects: 0 });
       assert.equal(res.status(), 404, path);
     }

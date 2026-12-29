@@ -7,6 +7,10 @@ const devCovers = ['demo-1/index.html', 'demo-2/index.html', 'index.html'];
 const config = ['.htaccess', 'contact.php'];
 const sections = ['casos', 'contacto', 'eventos', 'nosotros', 'notas', 'prevencion', 'privacidad', 'terminos'];
 const productionCovers = ['index.html', ...sections.map(name => name + '/index.html')];
+// cPanel también admite operaciones de escritura por GET. Se restringen por función.
+const readEndpoints = new Set([
+  '/execute/DomainInfo/domains_data', '/execute/Fileman/list_files', '/execute/Fileman/get_file_content',
+]);
 
 function validatePackage(files, target) {
   if (!['dev', 'production'].includes(target)) throw new Error('Destino de publicación desconocido.');
@@ -60,6 +64,7 @@ export function readPackage(dir, target = 'dev') {
 export async function deploy(files, env, request = fetch, report = console.log) {
   const { CPANEL_USERNAME: user, AVT_ACTIONS: token, GITHUB_REPOSITORY, GITHUB_REF, GITHUB_SHA: sha, AVT_TARGET: target = 'dev' } = env;
   const production = target === 'production';
+  const readOnly = env.AVT_READ_ONLY === 'true';
   const branch = production ? 'main' : 'dev';
   const host = production ? 'avt.org.ar' : 'dev.avt.org.ar';
   const panel = 'https://' + host + ':2083';
@@ -67,31 +72,60 @@ export async function deploy(files, env, request = fetch, report = console.log) 
   if (GITHUB_REPOSITORY !== 'julianlamanna/AVT' || GITHUB_REF !== 'refs/heads/' + branch || !/^[a-f0-9]{40}$/.test(sha)) {
     throw new Error('Se necesita un commit de la rama ' + branch + ' de julianlamanna/AVT.');
   }
-  if (production && (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.AVT_CONFIRM !== host || env.AVT_SOLO_CACHE === 'true')) {
+  if (env.AVT_READ_ONLY !== undefined && !['true', 'false'].includes(env.AVT_READ_ONLY)) {
+    throw new Error('Valor de AVT_READ_ONLY desconocido. No se modificó el servidor.');
+  }
+  if (readOnly && (!production || files != null || env.AVT_CONFIRM || env.AVT_SOLO_CACHE === 'true')) {
+    throw new Error('La prueba de solo lectura requiere producción sin paquete, confirmación de publicación ni purga.');
+  }
+  if (production && (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || (!readOnly && env.AVT_CONFIRM !== host) || env.AVT_SOLO_CACHE === 'true')) {
     throw new Error('Producción requiere una ejecución manual con confirmación de avt.org.ar y sin purga de caché.');
   }
-  if (!user || !/^[a-z0-9_-]+$/.test(user) || !token) throw new Error('Configurá los secretos CPANEL_USERNAME y AVT_ACTIONS.');
-  validatePackage(files, target);
+  if (!user || !/^[a-z0-9_-]+$/.test(user) || !token || token.trim() !== token || /[\r\n]/.test(token)) {
+    throw new Error(production ? 'Revisá AVT_PROD_CPANEL_USERNAME y AVT_PROD_CPANEL_TOKEN en production.' : 'Configurá los secretos CPANEL_USERNAME y AVT_ACTIONS.');
+  }
+  if (!readOnly) validatePackage(files, target);
+  const recipient = env.AVT_PROD_CONTACT_EMAIL;
+  const mailMarker = "const AVT_MAIL_FILE = '';";
+  if (production && !readOnly) {
+    if (!recipient || recipient.length > 254 || !/^[a-z\d._%+-]+@[\w.-]+\.[a-z]{2,}$/i.test(recipient) || /\.invalid$/i.test(recipient)) {
+      throw new Error('Revisá AVT_PROD_CONTACT_EMAIL en production.');
+    }
+    if (!files.get('contact.php').toString().includes(mailMarker)) throw new Error('Falta la configuración privada de contacto.');
+  }
 
   async function call(path, params, body) {
+    if (readOnly && (body || !readEndpoints.has(path))) throw new Error('Operación no permitida en modo de solo lectura.');
     const url = new URL(path, panel);
     url.search = new URLSearchParams(params);
-    const res = await request(url, {
-      method: body ? 'POST' : 'GET', body, redirect: 'error', signal: AbortSignal.timeout(45000),
-      headers: { Authorization: 'cpanel ' + user + ':' + token, Accept: 'application/json' },
-    });
+    // Los errores de red y de JSON pueden incluir rutas de la cuenta o partes de la respuesta.
+    let res;
+    try {
+      res = await request(url, {
+        method: body ? 'POST' : 'GET', body, redirect: 'error', signal: AbortSignal.timeout(45000),
+        headers: { Authorization: 'cpanel ' + user + ':' + token, Accept: 'application/json' },
+      });
+    } catch {
+      throw new Error('Conexión interrumpida con cPanel. Revisá el certificado y el acceso HTTPS al puerto 2083.');
+    }
+    if (res.status === 401 || res.status === 403) throw new Error('Acceso denegado por cPanel. Revisá el usuario, el token y sus permisos.');
     if (!res.ok) throw new Error(`cPanel respondió HTTP ${res.status} en ${path}.`);
-    return res.json();
+    try { return await res.json(); }
+    catch { throw new Error('La respuesta de cPanel no es JSON válido. Revisá el acceso a la API.'); }
   }
   async function api(method, params, body) {
     const reply = await call('/execute/' + method, params, body);
-    const result = reply.result ?? reply;
-    if (result.status !== 1 || result.errors?.length) throw new Error('cPanel rechazó ' + method + '.');
+    const result = reply?.result ?? reply;
+    if (result?.status !== 1 || result.errors?.length) throw new Error('cPanel rechazó ' + method + '. Revisá el acceso a la API.');
     return result.data;
   }
   async function list(dir) {
     const data = await api('Fileman/list_files', { dir, show_hidden: 1 });
+    if (!Array.isArray(data) && !Array.isArray(data?.dirs) && !Array.isArray(data?.files)) {
+      throw new Error('No se pudo verificar el listado de archivos de cPanel.');
+    }
     const rows = Array.isArray(data) ? data : [...(data.dirs || []), ...(data.files || [])];
+    if (rows.some(row => !row?.file || !row.type)) throw new Error('Listado de archivos incompleto en cPanel.');
     return new Map(rows.map(row => [row.file, row.type]));
   }
   async function upload(dir, batch) {
@@ -104,23 +138,43 @@ export async function deploy(files, env, request = fetch, report = console.log) 
   // Los destinos son fijos y deben coincidir con lo que informa cPanel para la cuenta.
   const domains = await api('DomainInfo/domains_data', { format: 'list' });
   if (!Array.isArray(domains)) throw new Error('cPanel no devolvió la lista de dominios de la cuenta.');
+  if (readOnly) report('Autenticación de cPanel correcta. Acceso de lectura a los dominios confirmado.');
   const site = domains.find(row => row.domain === host);
   const home = site?.homedir;
   const folder = production ? 'public_html' : host;
   const root = home + '/' + folder;
+  // Se informa la clase de alias, nunca su nombre. Un alias desconocido sigue bloqueando la publicación.
+  const allowed = [host, 'www.' + host];
+  const aliases = row => String(row.serveralias || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (readOnly) {
+    const extra = domains.filter(row => row.documentroot === root)
+      .flatMap(row => [row.domain, ...aliases(row)]).filter(alias => alias && !allowed.includes(alias));
+    if (extra.length) {
+      report(extra.every(alias => /^(?:mail|webmail|cpanel|webdisk|cpcontacts|cpcalendars|autodiscover|whm|ftp)\.avt\.org\.ar$/i.test(alias))
+        ? 'Los alias adicionales coinciden con nombres de servicio del dominio.'
+        : 'Hay alias adicionales que no corresponden a servicios conocidos del dominio.');
+    }
+  }
   const shared = domains.some(row => {
     if (!row.documentroot) return false;
     const other = posix.resolve('/', row.documentroot);
     if (other !== root) return other.startsWith(root + '/') || root.startsWith(other + '/');
-    const aliases = String(row.serveralias || '').toLowerCase().split(/\s+/).filter(Boolean);
-    const allowed = [host, 'www.' + host];
     if (!allowed.includes(row.domain)) return true;
-    if (production) return aliases.some(alias => !allowed.includes(alias));
-    return aliases.includes('avt.org.ar') || aliases.includes('www.avt.org.ar');
+    if (production) return aliases(row).some(alias => !allowed.includes(alias));
+    return aliases(row).some(alias => alias === 'avt.org.ar' || alias === 'www.avt.org.ar');
   });
-  if (!/^\/home\d*\/[\w-]+$/.test(home) || posix.basename(home) !== user || site.documentroot !== root || shared ||
-      (await list(home)).get(folder) !== 'dir') throw new Error('No se pudo confirmar un directorio exclusivo para ' + host + '.');
+  if (!/^\/home\d*\/[\w-]+$/.test(home) || posix.basename(home) !== user || site.documentroot !== root) {
+    throw new Error('No se pudo confirmar el directorio exclusivo de ' + host + '. Revisá la cuenta y la raíz en Dominios.');
+  }
+  if (shared) throw new Error('Se requiere un directorio exclusivo. Revisá los alias y las raíces compartidas o anidadas.');
+  const homeDirs = await list(home);
+  if (homeDirs.get(folder) !== 'dir') throw new Error('No se encontró el directorio exclusivo esperado para ' + host + '.');
+  if (production && homeDirs.has('.avt-mail') && homeDirs.get('.avt-mail') !== 'dir') throw new Error('El directorio privado de contacto es inválido.');
   const existing = await list(root);
+  if (readOnly) {
+    report('La raíz de avt.org.ar coincide con public_html y se pudo consultar su contenido.');
+    report(existing.has('contact.php') ? 'Existe contact.php. Se validará su procedencia.' : 'No existe contact.php.');
+  }
   const managed = [...sections, 'assets', '_astro'];
   for (const name of [...managed, ...config, 'demo-1', 'demo-2', 'index.html']) {
     const expected = name.includes('.') ? 'file' : 'dir';
@@ -134,6 +188,12 @@ export async function deploy(files, env, request = fetch, report = console.log) 
       const { content } = await api('Fileman/get_file_content', { dir: root, file: '.htaccess' });
       if (typeof content !== 'string' || /noindex/i.test(content)) throw new Error('Revisá el .htaccess de producción antes de publicar.');
     }
+    if (existing.has('contact.php')) {
+      const { content } = await api('Fileman/get_file_content', { dir: root, file: 'contact.php' });
+      if (!/^const AVT_MAIL_FILE = '[a-f0-9-]{36}\.txt';/m.test(content)) {
+        throw new Error('El contact.php existente no pertenece al despliegue administrado de AVT. Se conservó sin cambios.');
+      }
+    }
   }
   const current = existing.has('index.html')
     ? await api('Fileman/get_file_content', { dir: root, file: 'index.html' })
@@ -142,7 +202,18 @@ export async function deploy(files, env, request = fetch, report = console.log) 
   const knownSite = current.content?.includes('AVT') && current.content.includes('https://' + host + '/');
   const knownSelector = !production && current.content?.includes('AVT') && current.content.includes('demo-1/') && current.content.includes('demo-2/');
   if (!firstInstall && !knownSite && !knownSelector) {
+    if (readOnly && existing.has('index.html')) {
+      const placeholder = /cgi-sys\/defaultwebpage\.cgi|default web site page|future home of something quite cool|(?:sitio|dominio).{0,40}(?:en construcci[oó]n|alojado en|en preparaci[oó]n)|(?:nuthost|servidoraweb).{0,60}(?:bienvenido|p[aá]gina por defecto)/i;
+      report(placeholder.test(current.content)
+        ? 'El index.html parece una portada predeterminada del hosting. Verificala manualmente.'
+        : 'El index.html no presenta indicios claros de una portada predeterminada del hosting.');
+    }
     throw new Error('No se reconoció la portada anterior de AVT. No se modificó el servidor.');
+  }
+  if (readOnly) {
+    report(firstInstall ? 'Raíz disponible para la primera instalación.' : 'Portada anterior de AVT reconocida.');
+    report('Prueba de solo lectura terminada. No se subieron ni movieron archivos y no se purgó la caché.');
+    return;
   }
 
   // Una revisión de caché nunca prepara ni traslada archivos. Solo se permite
@@ -241,11 +312,18 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     throw new Error('No se pudo verificar el traslado de una carpeta de prueba.');
   }
 
-  // Las configuraciones del servidor ya instaladas se conservan tal como están.
+  // Cada versión apunta a su archivo privado para que el respaldo siga funcionando.
+  // Ni el artefacto de Actions ni los archivos públicos contienen la dirección.
+  if (production) {
+    const mailFile = randomUUID() + '.txt';
+    await upload(home + '/.avt-mail', [[mailFile, recipient]]);
+    const php = files.get('contact.php').toString().replace(mailMarker, "const AVT_MAIL_FILE = '" + mailFile + "';");
+    files = new Map(files).set('contact.php', Buffer.from(php));
+  }
   const folders = new Map([['.', []]]);
   const replace = new Set();
   for (const [name, content] of files) {
-    if (config.includes(name) && existing.has(name)) continue;
+    if (config.includes(name) && existing.has(name) && !(production && name === 'contact.php')) continue;
     const dir = posix.dirname(name);
     for (let parent = dir; !folders.has(parent); parent = posix.dirname(parent)) {
       folders.set(parent, []);
@@ -303,6 +381,21 @@ export async function deploy(files, env, request = fetch, report = console.log) 
     await Promise.all(covers.map(name => verify(name)));
     const publicFiles = [...files.keys()].filter(key => !covers.includes(key) && !config.includes(key));
     for (let i = 0; i < publicFiles.length; i += 4) await Promise.all(publicFiles.slice(i, i + 4).map(name => verify(name)));
+    if (production) {
+      // Solicitar una sesión comprueba PHP y su configuración sin enviar correo.
+      const response = await request(publicURL('contact.php'), {
+        method: 'POST', redirect: 'error', body: new URLSearchParams({ action: 'prepare' }), signal: AbortSignal.timeout(20000),
+      });
+      const session = await response.json().catch(() => null);
+      if (!response.ok || session?.ok !== true || !/^[a-f0-9]{64}$/.test(session.token)) {
+        throw new Error('No se pudo iniciar el formulario de producción. HTTP ' + response.status);
+      }
+      report('Formulario y configuración privada verificados sin enviar correo.');
+      const canonical = await Promise.allSettled(covers.map(name => verify(name, false)));
+      const stale = covers.filter((_, i) => canonical[i].status === 'rejected');
+      if (stale.length) report('::warning::Revisar caché en las URL sin parámetros de ' + stale.join(', '));
+      else report('Portada y todas las secciones también verificadas sin parámetros.');
+    }
     if (!production && current.content.includes('Prevenir para llegar.') && !current.content.includes('demo-1/')) {
       for (const name of sections) if (existing.has(name)) await transfer(root, backup, name);
     }
@@ -320,4 +413,8 @@ export async function deploy(files, env, request = fetch, report = console.log) 
   }
 }
 
-if (import.meta.main) await deploy(readPackage(process.argv[2], process.env.AVT_TARGET), process.env);
+if (import.meta.main) {
+  const check = process.env.AVT_READ_ONLY === 'true';
+  if (check && process.argv.length > 2) throw new Error('La prueba de solo lectura no acepta un paquete.');
+  await deploy(check ? null : readPackage(process.argv[2], process.env.AVT_TARGET), process.env);
+}

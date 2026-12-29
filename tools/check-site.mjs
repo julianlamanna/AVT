@@ -10,7 +10,8 @@ const preview = process.argv.includes('--demos');
 const origin = preview ? 'https://dev.avt.org.ar' : 'https://avt.org.ar';
 const editions = preview ? ['/demo-1/', '/demo-2/'] : ['/'];
 const routes = ['', 'nosotros/', 'prevencion/', 'casos/', 'notas/', 'eventos/', 'contacto/', 'privacidad/', 'terminos/'];
-for (const [section, entries] of Object.entries({ notas: notes, casos: stories, eventos: events })) {
+const sections = preview ? { notas: notes, casos: stories, eventos: events } : { notas: notes };
+for (const [section, entries] of Object.entries(sections)) {
   for (const { slug } of entries) routes.push(section + '/' + slug + '/');
 }
 
@@ -37,12 +38,13 @@ if (files.has('/.htaccess') && /noindex/i.test(read('/.htaccess')) !== preview) 
   fail('/.htaccess', 'revisar la indexación para ' + origin);
 }
 if (!preview) {
+  const previewText = /dev\.avt\.org\.ar|\bdemos?\b|\bfpo\b|dev-label|volver al selector|versión (?:en|de) desarrollo|de muestra|maqueta|a confirmar|pendientes? de (?:aprobación|revisión)/i;
   for (const name of files) {
-    if (/\/(?:demo-[12]\b|(?:selector|demos|modern)\.css|gallery\.js|manrope-)/i.test(name)) {
+    if (/\b(?:demos?|fpo)\b|\/(?:(?:selector|modern)\.css|gallery\.js|manrope-)/i.test(name)) {
       fail(name, 'recurso exclusivo de desarrollo');
     }
-    if (/\.(?:html|js|css)$/i.test(name) && /dev\.avt\.org\.ar|\/demo-[12]\b|demo-nav|dev-label|Volver al selector|Elegí una demo/i.test(read(name))) {
-      fail(name, 'referencia a las demos en producción');
+    if (/\.(?:html|js|css|svg|php)$/i.test(name) && previewText.test(read(name))) {
+      fail(name, 'contenido de desarrollo en producción');
     }
   }
 }

@@ -1,6 +1,6 @@
 import { highlights } from '../data/original.mjs';
 
-export function featuredEvents({ url, icon }) {
+export function featuredEvents({ url, icon, demo }) {
   const month = new Intl.DateTimeFormat('es-AR', { month: 'short', timeZone: 'UTC' });
   return `<section class="featured-events" aria-labelledby="agenda-destacada">
     <div class="container">
@@ -12,7 +12,7 @@ export function featuredEvents({ url, icon }) {
             ${month.format(new Date(event.date))} ${event.date.slice(0,4)}
           </time>
           <div>
-            <p class="eyebrow" data-event-day="${event.date}">${i === 0 ? 'Próximo evento' : 'Evento pasado'}</p>
+            <p class="eyebrow" data-event-day="${event.date}">${!demo ? event.category : i === 0 ? 'Próximo evento' : 'Evento pasado'}</p>
             <h3>${event.title}</h3>
             <p class="event-summary">${event.excerpt}</p>
           </div>
@@ -22,14 +22,16 @@ export function featuredEvents({ url, icon }) {
   </section>`;
 }
 
-export function highlightPage(event, { pageHero, fmtDate, link, icon }) {
+export function highlightPage(event, { pageHero, fmtDate, link, icon, demo }) {
   return `${pageHero(event.category, event.title, event.excerpt, [['Eventos', 'eventos/'], [event.title]])}
     <article class="container listing-section">
       <div class="prose">
         <dl class="event-facts">
           <div><dt>${icon('calendar-days')} Fecha</dt><dd><time datetime="${event.date}">${fmtDate(event.date)}</time></dd></div>
-          <div><dt>${icon('location-dot')} Lugar</dt><dd>${event.location || 'A confirmar'}</dd></div>
-          ${!event.location ? `<div><dt>${icon('clock')} Hora</dt><dd>A confirmar</dd></div>` : ''}
+          ${event.location || demo
+            ? `<div><dt>${icon('location-dot')} Lugar</dt><dd>${event.location || 'A confirmar'}</dd></div>`
+            : `<div><dt>${icon('calendar-days')} Actividad</dt><dd>${event.category}</dd></div>`}
+          ${demo && !event.location ? `<div><dt>${icon('clock')} Hora</dt><dd>A confirmar</dd></div>` : ''}
         </dl>
         <p>${event.additional}</p>
         ${event.source ? `<p><a href="${event.source}">Leer la convocatoria de Madres del Dolor en Cadena 3</a></p>` : ''}

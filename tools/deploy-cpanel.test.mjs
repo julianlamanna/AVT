@@ -13,6 +13,7 @@ const env = {
   GITHUB_REPOSITORY: 'julianlamanna/AVT', GITHUB_REF: 'refs/heads/' + branch, GITHUB_SHA: 'a'.repeat(40),
   GITHUB_EVENT_NAME: 'workflow_dispatch', AVT_TARGET: target, AVT_CONFIRM: production ? host : undefined,
   CPANEL_USERNAME: 'demo', AVT_ACTIONS: 'test',
+  AVT_PROD_CONTACT_EMAIL: production ? 'prueba@example.org' : undefined,
 };
 const home = '/home/demo';
 const root = home + '/' + (production ? 'public_html' : host);
@@ -21,7 +22,7 @@ const otherRoot = home + '/' + (production ? otherHost : 'public_html');
 const prior = '<title>Prevenir para llegar. Llegar para vivir. | AVT</title> https://' + host + '/';
 const initial = new Map([
   [root + '/index.html', prior], [root + '/assets/old.css', 'css'], [root + '/casos/index.html', 'casos'],
-  [root + '/contact.php', 'configurado'], [root + '/.htaccess', 'ajustes de cPanel'],
+  [root + '/contact.php', production ? "const AVT_MAIL_FILE = '01234567-89ab-cdef-0123-456789abcdef.txt';" : 'configurado'], [root + '/.htaccess', 'ajustes de cPanel'],
   [root + '/.well-known/cert', 'cert'], [otherRoot + '/index.html', 'otro sitio'], [root + '/cgi-bin/extra', 'externo'],
 ]);
 
@@ -33,6 +34,11 @@ function hosting({ shared, nested, wrongRoot, legacy, fail, symlink, alias, mode
     assert.equal(options.redirect, 'error');
     if (!url.port) {
       assert.equal(options.headers, undefined);
+      if (url.pathname === '/contact.php') {
+        assert.equal(options.method, 'POST');
+        assert.equal(options.body.toString(), 'action=prepare');
+        return fail === 'form' ? new Response('', { status: 503 }) : Response.json({ ok: true, token: 'b'.repeat(64) });
+      }
       const key = root + url.pathname + (url.pathname.endsWith('/') ? 'index.html' : '');
       return new Response(disk.get(key), { status: disk.has(key) ? 200 : 404 });
     }
@@ -46,7 +52,7 @@ function hosting({ shared, nested, wrongRoot, legacy, fail, symlink, alias, mode
         return ok([
           { parked_with_https_redirects: [] },
           { type: production ? 'main_domain' : 'sub_domain', domain: host, documentroot: wrongRoot ? home + '/other' : root,
-            homedir: home, serveralias: alias ? otherHost : 'www.' + host },
+            homedir: home, serveralias: typeof alias === 'string' ? alias : alias ? otherHost : 'www.' + host },
           { domain: 'www.' + host, documentroot: root, homedir: home },
           { domain: otherHost, documentroot: shared ? root : nested ? root + '/subdomain' : otherRoot },
           ...(otherDomain ? [{ domain: 'example.org', documentroot: home + '/other' }] : []),
@@ -111,7 +117,7 @@ for (const mode of ['UAPI', 'API 2', 'rename', 'no-result', 'relative']) {
     else assert.ok(!disk.has(root + '/casos/index.html'));
     assert.ok(![...disk.keys()].some(key => key.startsWith(root + '/') && key.includes('/dir-')));
     assert.ok([...disk.keys()].some(key => key.endsWith('/previous/index.html') && disk.get(key) === prior));
-    for (const [key, entry] of [...initial].slice(3)) assert.equal(disk.get(key), entry);
+    for (const [key, entry] of [...initial].slice(production ? 4 : 3)) assert.equal(disk.get(key), entry);
     await deploy(files, env, request, () => {});
   });
 }
@@ -177,6 +183,106 @@ test('Restaura la versión anterior si la activación falla o se pierde la respu
 });
 
 if (production) {
+  const check = { ...env, AVT_READ_ONLY: 'true', AVT_CONFIRM: undefined, AVT_PROD_CONTACT_EMAIL: undefined };
+  test('Solo lectura autentica y reconoce el destino sin paquete ni operaciones de escritura', async () => {
+    for (const fresh of [false, true]) {
+      const { disk, request } = hosting();
+      if (fresh) {
+        for (const file of ['index.html', 'assets/old.css', 'casos/index.html', 'contact.php', '.htaccess']) disk.delete(root + '/' + file);
+      }
+      const before = new Map(disk);
+      const log = [], calls = [];
+      await deploy(null, check, (url, options) => {
+        assert.equal(options.method, 'GET');
+        assert.equal(options.body, undefined);
+        calls.push([url.pathname, url.searchParams.get('dir'), url.searchParams.get('file')]);
+        return request(url, options);
+      }, line => log.push(line));
+      assert.deepEqual(calls, [
+        ['/execute/DomainInfo/domains_data', null, null],
+        ['/execute/Fileman/list_files', home, null],
+        ['/execute/Fileman/list_files', root, null],
+        ...fresh ? [] : [
+          ['/execute/Fileman/get_file_content', root, '.htaccess'],
+          ['/execute/Fileman/get_file_content', root, 'contact.php'],
+          ['/execute/Fileman/get_file_content', root, 'index.html'],
+        ],
+      ]);
+      assert.deepEqual(disk, before);
+      assert.match(log.join(' '), /Autenticación de cPanel correcta/);
+      assert.match(log.join(' '), fresh ? /primera instalación/ : /Portada anterior de AVT reconocida/);
+      assert.match(log.join(' '), fresh ? /No existe contact\.php/ : /Existe contact\.php/);
+      assert.doesNotMatch(log.join(' '), /demo|test|Prevenir|ajustes de cPanel|configurado/);
+    }
+  });
+
+  test('La prueba de conexión rechaza combinaciones ambiguas, otras ramas y secretos faltantes sin usar la red', async () => {
+    let calls = 0;
+    for (const override of [
+      { AVT_TARGET: 'dev', GITHUB_REF: 'refs/heads/dev' }, { GITHUB_REF: 'refs/heads/feature/production' },
+      { GITHUB_REPOSITORY: 'otro/AVT' }, { GITHUB_EVENT_NAME: 'push' }, { AVT_CONFIRM: host },
+      { AVT_SOLO_CACHE: 'true' }, { AVT_READ_ONLY: 'yes' }, { CPANEL_USERNAME: '' }, { AVT_ACTIONS: '' },
+    ]) {
+      await assert.rejects(deploy(null, { ...check, ...override }, () => calls++), /lectura|rama|manual|desconocido|AVT_PROD/);
+    }
+    await assert.rejects(deploy(files, check, () => calls++), /lectura/);
+    assert.equal(calls, 0);
+  });
+
+  test('No imprime credenciales, respuestas ni contenido privado al fallar la conexión', async () => {
+    for (const reply of [
+      () => { throw new Error('respuesta privada de red'); },
+      () => new Response('respuesta privada', { status: 401 }),
+      () => new Response('respuesta privada'),
+      () => Response.json({ status: 0, errors: ['respuesta privada'] }),
+    ]) {
+      const log = [];
+      await assert.rejects(deploy(null, check, reply, line => log.push(line)), error => {
+        assert.match(error.message, /cPanel/);
+        assert.doesNotMatch(error.stack, /respuesta privada|demo:test/);
+        return true;
+      });
+      assert.deepEqual(log, []);
+    }
+  });
+
+  test('La prueba de lectura detecta conflictos antes de instalar sin modificar el destino', async () => {
+    for (const [name, value] of [
+      ['index.html', 'Otra portada'], ['index.php', 'php'], ['demo-2/index.html', 'demo'],
+      ['.htaccess', 'Header set X-Robots-Tag "noindex"'],
+    ]) {
+      const { disk, request } = hosting();
+      disk.set(root + '/' + name, value);
+      const before = new Map(disk);
+      const log = [];
+      await assert.rejects(deploy(null, check, request, line => log.push(line)), /portada|htaccess/);
+      assert.match(log.join(' '), /Autenticación de cPanel correcta/);
+      assert.deepEqual(disk, before);
+    }
+  });
+
+  test('El diagnóstico clasifica alias y páginas de cortesía sin revelar información ni habilitar cambios', async () => {
+    for (const [alias, pattern] of [['mail.avt.org.ar', /coinciden con nombres de servicio/], ['otro.example', /no corresponden/]]) {
+      const { disk, request } = hosting({ alias });
+      const log = [];
+      await assert.rejects(deploy(null, check, request, line => log.push(line)), /directorio exclusivo/);
+      assert.match(log.join(' '), pattern);
+      assert.ok(!log.join(' ').includes(alias));
+      assert.deepEqual(disk, initial);
+    }
+    for (const [body, pattern] of [['/cgi-sys/defaultwebpage.cgi', /parece una portada/], ['otro sitio', /no presenta indicios/]]) {
+      const { disk, request } = hosting();
+      disk.set(root + '/index.html', body);
+      const before = new Map(disk);
+      const log = [];
+      await assert.rejects(deploy(null, check, request, line => log.push(line)), /portada anterior/);
+      assert.match(log.join(' '), pattern);
+      assert.ok(!log.join(' ').includes(body));
+      await assert.rejects(deploy(files, env, request, () => {}), /portada anterior/);
+      assert.deepEqual(disk, before);
+    }
+  });
+
   test('Solo permite producción con confirmación manual, desde main y en el repositorio original', async () => {
     const noRequest = async () => assert.fail('No debería contactar al hosting');
     for (const override of [
@@ -225,9 +331,27 @@ if (production) {
       disk.delete(root + '/' + name);
     }
     await deploy(files, env, request, () => {});
-    for (const [name, data] of files) assert.deepEqual(disk.get(root + '/' + name), data);
+    for (const [name, data] of files) if (name !== 'contact.php') assert.deepEqual(disk.get(root + '/' + name), data);
+    const file = disk.get(root + '/contact.php').toString().match(/AVT_MAIL_FILE = '([a-f0-9-]+\.txt)'/)[1];
+    assert.equal(disk.get(home + '/.avt-mail/' + file).toString(), env.AVT_PROD_CONTACT_EMAIL);
+    for (const [key, data] of disk) if (key.startsWith(root + '/')) assert.ok(!data.includes(env.AVT_PROD_CONTACT_EMAIL));
     assert.equal(disk.get(root + '/.well-known/cert'), 'cert');
     assert.equal(disk.get(otherRoot + '/index.html'), 'otro sitio');
+  });
+
+  test('Rechaza un destinatario inválido o un script de correo ajeno y revierte si PHP no funciona', async () => {
+    const { disk, request } = hosting({ fail: 'form' });
+    for (const address of [undefined, '', 'invalid', 'uno@example.org\nBcc: dos@example.org']) {
+      await assert.rejects(deploy(files, { ...env, AVT_PROD_CONTACT_EMAIL: address }, request, () => {}), /AVT_PROD_CONTACT_EMAIL/);
+    }
+    assert.deepEqual(disk, initial);
+    await assert.rejects(deploy(files, env, request, () => {}), /iniciar el formulario/);
+    assert.deepEqual(new Map([...disk].filter(([key]) => !key.startsWith(home + '/.avt-'))), initial);
+    disk.set(root + '/contact.php', 'configurado manualmente');
+    const before = new Map(disk);
+    await assert.rejects(deploy(null, check, request, () => {}), /contact.php/);
+    await assert.rejects(deploy(files, env, request, () => {}), /contact.php/);
+    assert.deepEqual(disk, before);
   });
 
   test('Restaura la versión anterior si la página de una sección no coincide por HTTPS', async () => {
