@@ -152,6 +152,7 @@ export async function deploy(files, env, request = fetch, report = console.log, 
   const allowed = [host, 'www.' + host];
   const aliases = row => String(row.serveralias || '').toLowerCase().split(/[\s,]+/).filter(Boolean).map(a => a.replace(/\.$/, ''));
   const isolated = production && site && aliasSignature(aliases(site)) === reviewed.aliases;
+  const layout = rows => JSON.stringify(rows.map(row => [row.domain, row.documentroot, row.serveralias]).sort());
   const service = alias => /^(?:mail|webmail|cpanel|webdisk|cpcontacts|cpcalendars|autodiscover|whm|ftp)\.avt\.org\.ar$/.test(alias);
   const shared = [];
   for (const row of domains) {
@@ -278,48 +279,94 @@ export async function deploy(files, env, request = fetch, report = console.log, 
     return;
   }
 
-  if (refresh) {
-    if (!isolated) throw new Error('La renovación requiere la configuración de alias verificada de AVT.');
-    const targets = [[host, 'index.html'], ['www.' + host, 'index.html'], [host, 'nosotros/index.html']];
-    async function matches(hostname, name, versioned) {
-      const url = publicURL(name);
-      url.hostname = hostname;
-      if (versioned) url.searchParams.set('v', randomUUID());
-      const res = await request(url, { signal: AbortSignal.timeout(20000), redirect: hostname === host ? 'error' : 'manual' });
-      if (hostname !== host && [301, 302, 307, 308].includes(res.status) &&
-          /^https:\/\/avt\.org\.ar\/?(?:\?.*)?$/i.test(res.headers.get('location'))) return true;
-      if (res.status !== 200) throw new Error('No se pudo revisar ' + url.pathname + '. HTTP ' + res.status);
-      return files.get(name).equals(Buffer.from(await res.arrayBuffer()));
+  const isAVT = domain => /(^|\.)avt\.org\.ar$/i.test(domain);
+
+  // La instalación ya verificó el origen. Al ejecutar solo el control de caché
+  // se vuelve a comprobar el paquete antes de considerar una renovación.
+  async function checkProductionCache() {
+    const targets = [...files.keys()].filter(name => !config.includes(name))
+      .map(name => ({ name, url: publicURL(name) }));
+    // Los estilos y scripts con versión fija pueden tener su propia entrada en NGINX.
+    const versions = new Set();
+    for (const [page, html] of files) {
+      if (!page.endsWith('index.html')) continue;
+      for (const [, name, version] of html.toString().matchAll(/(?:href|src)=["']\/((?:assets|_astro)\/[\w./-]+)\?v=([\w.-]+)["']/g)) {
+        if (!files.has(name) || versions.has(name + '?' + version)) continue;
+        versions.add(name + '?' + version);
+        const url = publicURL(name);
+        url.searchParams.set('v', version);
+        targets.push({ name, url });
+      }
     }
-    async function differences(versioned) {
+    if (isolated) targets.push({ name: 'index.html', url: new URL('https://www.avt.org.ar/') });
+
+    async function differences(pages, versioned = false) {
       const stale = [];
-      for (const [hostname, name] of targets) {
-        if (!await matches(hostname, name, versioned)) stale.push(hostname + publicURL(name).pathname);
+      for (const target of pages) {
+        if (request === fetch) await delay(1000);
+        const url = new URL(target.url);
+        if (versioned) url.searchParams.set('v', randomUUID());
+        const www = url.hostname !== host;
+        const res = await request(url, { signal: AbortSignal.timeout(20000), redirect: www ? 'manual' : 'error' });
+        if (www && [301, 302, 307, 308].includes(res.status) &&
+            /^https:\/\/avt\.org\.ar\/?(?:\?.*)?$/i.test(res.headers.get('location'))) continue;
+        if (res.status !== 200) throw new Error('No se pudo revisar ' + target.url.href + '. HTTP ' + res.status);
+        if (!files.get(target.name).equals(Buffer.from(await res.arrayBuffer()))) stale.push(target);
       }
       return stale;
     }
-    if ((await differences(true)).length) throw new Error('El origen no coincide con el paquete. No se modificó la caché.');
-    report('Origen verificado en ambas portadas y en Nosotros.');
-    const stale = await differences(false);
-    if (stale.length) {
-      report('Copias desactualizadas: ' + stale.join(', '));
-      await api('NginxCaching/clear_cache', {});
-      report('Caché de la cuenta renovada una vez sin modificar archivos.');
+
+    async function checkOrigin(pages) {
+      if ((await differences(pages, true)).length) {
+        throw new Error('El origen no coincide con el paquete. No se modificó la caché.');
+      }
+    }
+
+    if (refresh) await checkOrigin(targets);
+    const candidates = await differences(targets);
+    if (candidates.length) {
+      // No confundir propagación transitoria ni errores HTTP con una copia anterior.
       if (request === fetch) await delay(2500);
+      await checkOrigin(candidates);
+      const stale = await differences(candidates);
+      if (stale.length) {
+        const urls = items => items.map(item => item.url.href).join(', ');
+        report('Copias desactualizadas confirmadas: ' + urls(stale));
+        // La operación alcanza toda la cuenta. Solo se admiten AVT y sus alias revisados.
+        const latest = await api('DomainInfo/domains_data', { format: 'list' });
+        if (!Array.isArray(latest) || layout(latest) !== layout(domains)) {
+          throw new Error('Cambió la configuración de los dominios. No se modificó la caché compartida.');
+        }
+        const reviewedAliases = isolated ? aliases(site) : [];
+        const allowedHost = name => isAVT(name) || reviewedAliases.includes(name);
+        if (latest.some(row => (row.domain && !allowedHost(row.domain)) || !aliases(row).every(allowedHost))) {
+          throw new Error('La cuenta aloja otros dominios. No se modificó la caché compartida.');
+        }
+        await api('NginxCaching/clear_cache', {});
+        report('Caché de la cuenta renovada una vez sin modificar archivos.');
+        if (request === fetch) await delay(2500);
+        const remaining = await differences(targets);
+        if (remaining.length) throw new Error('Sigue desactualizada la caché de ' + urls(remaining));
+      } else report('Las diferencias se resolvieron solas. No se renovó la caché.');
     } else report('La caché ya está actualizada. No hizo falta renovarla.');
-    const remaining = await differences(false);
-    if (remaining.length) throw new Error('Sigue desactualizada la caché de ' + remaining.join(', '));
-    await verify('contacto/index.html', false);
-    const after = await api('Fileman/get_file_content', { dir: root, file: 'index.html' });
-    if (after.content !== current.content) throw new Error('La portada de los alias cambió.');
-    report('Ambas portadas, Nosotros y contacto verificados sin parámetros. Portada anterior de los alias intacta.');
+
+    if (isolated) {
+      const after = await api('Fileman/get_file_content', { dir: root, file: 'index.html' });
+      if (after.content !== current.content) throw new Error('La portada de los alias cambió.');
+      report('Portada anterior de los alias intacta.');
+    }
+    report('Verificadas ' + targets.length + ' URL públicas de producción.');
+  }
+
+  if (refresh) {
+    if (!isolated) throw new Error('La renovación requiere la configuración de alias verificada de AVT.');
+    await checkProductionCache();
     return;
   }
 
   // Una revisión de caché nunca prepara ni traslada archivos. Solo se permite
   // en una cuenta de AVT y con la versión esperada ya presente en el origen.
   if (!production && env.AVT_SOLO_CACHE === 'true') {
-    const isAVT = domain => /(^|\.)avt\.org\.ar$/i.test(domain);
     if (domains.some(row => row.domain && !isAVT(row.domain))) {
       throw new Error('La cuenta aloja otros dominios. No se modificó la caché compartida.');
     }
@@ -471,8 +518,7 @@ export async function deploy(files, env, request = fetch, report = console.log, 
     await upload(routing, [['.htaccess', rules]]);
     const read = async (dir, file) => (await api('Fileman/get_file_content', { dir, file })).content;
     const latest = await api('DomainInfo/domains_data', { format: 'list' });
-    if (JSON.stringify(latest.map(row => [row.domain, row.documentroot, row.serveralias]).sort()) !==
-        JSON.stringify(domains.map(row => [row.domain, row.documentroot, row.serveralias]).sort()) ||
+    if (!Array.isArray(latest) || layout(latest) !== layout(domains) ||
         await read(routing, '.htaccess') !== rules || await read(root, '.htaccess') !== previousRules ||
         await read(root, 'index.html') !== current.content) {
       throw new Error('Cambió el destino o no se pudo validar la configuración aislada.');
@@ -528,13 +574,6 @@ export async function deploy(files, env, request = fetch, report = console.log, 
         throw new Error('No se pudo iniciar el formulario de producción. HTTP ' + response.status);
       }
       report('Formulario y configuración privada verificados sin enviar correo.');
-      const stale = [];
-      for (const name of covers) {
-        if (request === fetch) await delay(1000);
-        try { await verify(name, false); } catch { stale.push(name); }
-      }
-      if (stale.length) report('::warning::Revisar caché en las URL sin parámetros de ' + stale.join(', '));
-      else report('Portada y todas las secciones también verificadas sin parámetros.');
     }
     if (!production && current.content.includes('Prevenir para llegar.') && !current.content.includes('demo-1/')) {
       for (const name of sections) if (existing.has(name)) await transfer(root, backup, name);
@@ -550,6 +589,16 @@ export async function deploy(files, env, request = fetch, report = console.log, 
     }
     if (failures.length) console.error('Revisar el respaldo para restaurar ' + failures.join(', '));
     throw error;
+  }
+
+  // El origen ya quedó validado. Una incidencia de caché no debe deshacer la instalación.
+  if (production) {
+    try {
+      await checkProductionCache();
+    } catch (error) {
+      report('::error::La versión instalada sigue activa. Falló el control de caché. Revisá la causa antes de reintentar solo la renovación.');
+      throw error;
+    }
   }
 }
 

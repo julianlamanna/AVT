@@ -131,13 +131,20 @@ test('Si no hay un traslado válido, conserva el sitio anterior', async () => {
 });
 test('La verificación evita una copia guardada antes de activar el mismo commit', async () => {
   const { request } = hosting();
+  let clears = 0;
   const cached = async (url, options) => {
-    if (url.pathname === (production ? '/nosotros/' : '/demo-1/nosotros/') && (!url.search || url.searchParams.get('v') === env.GITHUB_SHA)) {
+    if (url.pathname === '/execute/NginxCaching/clear_cache') {
+      clears++;
+      return Response.json({ status: 1 });
+    }
+    if (url.pathname === (production ? '/nosotros/' : '/demo-1/nosotros/') &&
+        ((!url.search && !clears) || url.searchParams.get('v') === env.GITHUB_SHA)) {
       return new Response(prior);
     }
     return request(url, options);
   };
   await deploy(files, env, cached, () => {});
+  assert.equal(clears, production ? 1 : 0);
 });
 if (!production) test('El modo de caché verifica el origen y renueva una sola vez sin escribir archivos', async () => {
   const { disk, request } = hosting();
@@ -250,6 +257,112 @@ if (production) {
         assert.equal(clears, beforeRefresh + 1);
       }
       assert.deepEqual(disk, snapshot);
+    }
+  });
+
+  test('Renueva una sola vez tras confirmar varias copias anteriores en la producción con alias', async () => {
+    const alias = 'www.avt.org.ar otra.example www.otra.example';
+    const original = '<title>Portada anterior</title>';
+    const policy = { aliases: aliasSignature(alias.split(' ')), index: fingerprint(original) };
+    const { disk, request } = hosting({ scoped: true, alias });
+    for (const path of ['contact.php', 'casos/index.html', 'assets/old.css']) disk.delete(root + '/' + path);
+    disk.set(root + '/index.html', original);
+    const article = 'notas/prueba/index.html';
+    const pkg = new Map(files).set(article, Buffer.from('<link rel="canonical" href="https://avt.org.ar/notas/prueba/">'));
+    pkg.set('assets/css/prueba-cache.css', Buffer.from('body {}'));
+    const stale = ['avt.org.ar/nosotros/', 'avt.org.ar/notas/prueba/', 'avt.org.ar/assets/css/prueba-cache.css', 'www.avt.org.ar/'];
+    const reads = new Map(stale.map(path => [path, []]));
+    let clears = 0;
+    const cached = async (url, options) => {
+      if (url.pathname === '/execute/NginxCaching/clear_cache') {
+        clears++;
+        return Response.json({ status: 1 });
+      }
+      const history = reads.get(url.hostname + url.pathname);
+      if (history) {
+        history.push(url.search ? 'origen' : clears ? 'renovada' : 'pública');
+        if (!url.search && !clears) return new Response(prior);
+      }
+      return request(url, options);
+    };
+    await deploy(pkg, env, cached, () => {}, policy);
+    assert.equal(clears, 1);
+    for (const history of reads.values()) assert.deepEqual(history, ['origen', 'pública', 'origen', 'pública', 'renovada']);
+    assert.equal(disk.get(root + '/index.html'), original);
+    assert.equal(disk.get(otherRoot + '/index.html'), 'otro sitio');
+  });
+
+  test('Detecta la URL de estilo con versión fija aunque la dirección sin parámetros esté actualizada', async () => {
+    const { request } = hosting();
+    const style = '<link rel="stylesheet" href="/assets/css/original.css?v=77">';
+    const pkg = new Map(files).set('index.html', Buffer.from(files.get('index.html').toString() + style + style));
+    let clears = 0;
+    let reads = 0;
+    const cached = async (url, options) => {
+      if (url.pathname === '/execute/NginxCaching/clear_cache') {
+        clears++;
+        return Response.json({ status: 1 });
+      }
+      if (url.pathname === '/assets/css/original.css' && url.search === '?v=77') {
+        reads++;
+        if (!clears) return new Response('estilo anterior');
+      }
+      return request(url, options);
+    };
+    await deploy(pkg, env, cached, () => {});
+    assert.equal(clears, 1);
+    assert.equal(reads, 3);
+  });
+
+  test('Mantiene la caché vigente y la que se actualiza sola antes de confirmar', async () => {
+    for (const transient of [false, true]) {
+      const { request } = hosting();
+      let reads = 0;
+      const cached = async (url, options) => {
+        if (url.pathname === '/nosotros/' && !url.search && ++reads === 1 && transient) return new Response(prior);
+        return request(url, options); // El simulador rechaza cualquier purga inesperada.
+      };
+      await deploy(files, env, cached, () => {});
+      assert.equal(reads, transient ? 2 : 1);
+    }
+  });
+
+  test('No purga por errores, un origen diferente o dominios no previstos, ni revierte un origen válido', async () => {
+    for (const [fault, reason] of [
+      ['http', /HTTP 503/], ['timeout', /tiempo agotado/], ['origin', /origen no coincide/],
+      ['account', /otros dominios/], ['newAlias', /Cambió la configuración/], ['rejected', /rechazó NginxCaching/], ['persistent', /Sigue desactualizada/],
+    ]) {
+      const { disk, request } = hosting({ otherDomain: fault === 'account' });
+      let clears = 0;
+      let reads = 0;
+      const cached = async (url, options) => {
+        if (url.pathname === '/execute/NginxCaching/clear_cache') {
+          clears++;
+          return Response.json({ status: fault === 'rejected' ? 0 : 1 });
+        }
+        if (fault === 'newAlias' && reads && url.pathname === '/execute/DomainInfo/domains_data') {
+          const response = await request(url, options);
+          const body = await response.json();
+          body.result.data.find(row => row.domain === otherHost).serveralias = 'nuevo.example';
+          return Response.json(body);
+        }
+        if (url.pathname === '/nosotros/') {
+          if (url.search && reads && fault === 'origin') return new Response(prior);
+          if (!url.search) {
+            reads++;
+            if (reads === 2 && fault === 'http') return new Response('', { status: 503 });
+            if (reads === 2 && fault === 'timeout') throw new Error('tiempo agotado');
+            return new Response(prior);
+          }
+        }
+        return request(url, options);
+      };
+      const log = [];
+      await assert.rejects(deploy(files, env, cached, line => log.push(line)), reason);
+      assert.equal(clears, ['persistent', 'rejected'].includes(fault) ? 1 : 0);
+      assert.match(log.join(' '), /versión instalada sigue activa/);
+      assert.deepEqual(disk.get(root + '/nosotros/index.html'), files.get('nosotros/index.html'));
+      assert.deepEqual(disk.get(root + '/index.html'), files.get('index.html'));
     }
   });
 

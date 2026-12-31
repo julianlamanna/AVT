@@ -36,8 +36,18 @@ Si la autenticación falla, revisá las credenciales y la vigencia del token. Si
 1. Prepará un respaldo independiente antes del primer lanzamiento. En **Actions → AVT · Producción → Run workflow**, elegí `main` y escribí exactamente `avt.org.ar` en `confirmar`.
 2. Si querés probar el correo, marcá `probar_formulario`. Iniciá la ejecución. El flujo repite la comprobación de solo lectura antes de publicar y verifica que el commit siga siendo el último de `main`.
 3. La ejecución confirmada guarda el paquete validado durante 14 días, incluido `.htaccess`. El despliegue prepara los archivos fuera de la raíz web y respalda los elementos reemplazados en `~/.avt-…/previous/`. La dirección de destino del formulario se configura en `~/.avt-mail/`, fuera de `public_html`. El remitente es `hola@avt.org.ar`.
-4. Para activar la versión, el flujo actualiza `.htaccess` en la raíz con alias o cambia la portada al final en la raíz exclusiva. Luego comprueba por HTTPS las páginas y los recursos con una consulta de versión. Si la instalación falla, intenta revertir los cambios. Producción conserva `.well-known` y las carpetas ajenas al sitio y no purga la caché de la cuenta. Al terminar, abrí [avt.org.ar](https://avt.org.ar/) y [www.avt.org.ar](https://www.avt.org.ar/) sin parámetros. Comprobá también que los otros alias mantengan su portada.
+4. Para activar la versión, el flujo actualiza `.htaccess` en la raíz con alias o cambia la portada al final en la raíz exclusiva. Luego comprueba por HTTPS las páginas y los recursos con una consulta de versión. Si la instalación falla, intenta revertir los cambios. Producción conserva `.well-known` y las carpetas ajenas al sitio. Una vez validados los archivos instalados y el formulario, el flujo [comprueba la caché automáticamente](#control-automático-de-caché-en-producción).
 5. Si marcaste `probar_formulario`, el flujo realiza un solo envío de prueba tras publicar. Verificá por separado la bandeja de entrada y la carpeta de correo no deseado de la casilla configurada. La aceptación del envío por PHP no garantiza la entrega. Si falta el mensaje, revisá la configuración del correo y los registros del hosting antes de repetir la prueba.
+
+### Control automático de caché en producción
+
+Al publicar con `avt.org.ar` no hace falta ejecutar otro flujo. El paso de instalación compara las URL sin parámetros con el paquete que acaba de validar. Revisa todas las páginas, incluidas las notas y los eventos, y los recursos estáticos. También comprueba las referencias locales con versión fija que aparecen en el HTML, como `/assets/css/team.css?v=4`. Con la configuración de alias de AVT, también comprueba la portada de www y acepta su redirección al dominio principal.
+
+- Si todo coincide, conserva la caché. Si detecta diferencias, espera, consulta otra vez el origen con un parámetro único y vuelve a pedir las URL afectadas sin parámetros.
+- Solo solicita una renovación a NGINX si el origen coincide y una segunda respuesta HTTP 200 aún difiere del paquete. Antes de renovar, comprueba que se mantengan los dominios y alias revisados. Hace una única solicitud para toda la cuenta de AVT, aunque haya varias URL afectadas. Esto también renueva las copias temporales de desarrollo y los alias. Después vuelve a comprobar las URL públicas.
+- Un error HTTP, un fallo de conexión o un origen distinto detienen la comprobación sin disparar una renovación. Si el control falla o persisten diferencias después de la renovación, GitHub Actions informa el fallo y mantiene la instalación ya validada. Revisá el registro antes de reintentar únicamente el control de caché.
+
+Los pushes, las solicitudes de incorporación, las pruebas de conexión y el modo `solo_verificar` no ejecutan esta renovación.
 
 ### Revisar una publicación sin reinstalar
 
@@ -45,7 +55,7 @@ En el flujo de producción de `main`, escribí `avt.org.ar` y marcá `solo_verif
 
 ### Renovar únicamente la caché de la cuenta
 
-Con autorización para vaciar las copias temporales de toda la cuenta, podés escribir `renovar-cache-avt.org.ar` en `confirmar`. Esta operación independiente valida el origen y la versión activa. Compara las portadas del dominio principal y www y la sección `/nosotros/` con el paquete de producción. Solo solicita una renovación a NGINX si el origen coincide y alguna de esas URL sin parámetros devuelve contenido anterior. Después comprueba ambas portadas, Nosotros, Contacto y la portada conservada de los otros alias. No reinstala archivos ni envía correo aunque se marque la opción de prueba.
+Para repetir el control con la configuración de alias de AVT, escribí `renovar-cache-avt.org.ar` en `confirmar`. El flujo comprueba que la versión activa coincida con el paquete de `main` y aplica el mismo criterio de renovación automática. No reinstala archivos ni envía correo aunque se marque la opción de prueba.
 
 ## Desarrollo en dev.avt.org.ar
 
