@@ -49,20 +49,19 @@ async function checkTeam(page, demo, navigate) {
   assert.equal(await page.getByRole('dialog').count(), 0);
   for (const member of await members.all()) {
     const name = await member.locator('.team-name').innerText();
+    const { photo, bio } = team.find(person => person.name === name);
     const role = await member.locator('.team-role').innerText();
     const portrait = member.locator('.team-portrait');
     const src = await portrait.getAttribute('src');
-    if (src) {
-      const slug = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replaceAll(' ', '-');
-      assert.equal(src, '/assets/images/nosotros/' + slug + '.webp');
+    if (photo) {
+      assert.equal(src, '/assets/images/nosotros/' + photo);
       await portrait.evaluate(img => img.decode());
     } else {
       assert.equal(await portrait.innerText(), name.split(' ').map(word => word[0]).join(''));
     }
     await member.focus();
     await page.keyboard.press('Enter');
-    const { profileName = name, bio } = team.find(person => person.name === name);
-    const profile = page.getByRole('dialog', { name: profileName, exact: true });
+    const profile = page.getByRole('dialog', { name, exact: true });
     await profile.waitFor();
     assert.equal(await profile.locator('.team-role').innerText(), role);
     assert.equal(await profile.locator('.team-portrait').getAttribute('src'), src);
