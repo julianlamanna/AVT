@@ -15,10 +15,13 @@ export const team = [
   },
   {
     name: 'Mónica Grillo',
+    profileName: 'Mónica A. Grillo',
     photo: 'monica-grillo.webp',
     role: 'Secretaria de la Asociación de Víctimas de Tránsito de Argentina',
     bio: [
-      'Desde la secretaría de AVT, colabora con el equipo para que las víctimas de tránsito y sus familias conozcan sus derechos y sepan a quién recurrir.',
+      'Abogada egresada de la Facultad de Derecho de la Universidad de Buenos Aires;',
+      'Matriculada en el Colegio Público de Abogados de la Capital Federal y en el Colegio de Abogados de San Isidro, Provincia de Buenos Aires;',
+      'Integrante de la Dirección Nacional de Investigación de Sucesos Automotores, Junta de Seguridad en el Transporte.',
     ],
   },
   {

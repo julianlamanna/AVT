@@ -4,7 +4,7 @@ const { default: AxeBuilder } = require('@axe-core/playwright');
 const { writeFileSync } = require('node:fs');
 const assert = require('node:assert/strict');
 const manifest = require('../data/client-images.json');
-const { highlights } = require('../data/original.mjs');
+const { highlights, team } = require('../data/original.mjs');
 const baseURL = 'http://127.0.0.1:8081/';
 const demos = process.argv.includes('--demos');
 const routes = ['', 'notas/', 'notas/cada-viaje-empieza-antes-de-salir/', 'eventos/', 'eventos/dia-mundial-en-recuerdo-2026/', 'nosotros/', 'prevencion/', 'casos/', 'contacto/', 'privacidad/', 'terminos/'];
@@ -61,11 +61,12 @@ async function checkTeam(page, demo, navigate) {
     }
     await member.focus();
     await page.keyboard.press('Enter');
-    const profile = page.getByRole('dialog', { name, exact: true });
+    const { profileName = name, bio } = team.find(person => person.name === name);
+    const profile = page.getByRole('dialog', { name: profileName, exact: true });
     await profile.waitFor();
     assert.equal(await profile.locator('.team-role').innerText(), role);
     assert.equal(await profile.locator('.team-portrait').getAttribute('src'), src);
-    assert.ok(await profile.locator('.modal-body > p:last-child').innerText());
+    assert.deepEqual(await profile.locator('.modal-body > p').allTextContents(), bio);
     await page.keyboard.press('Escape');
     assert.ok(await member.evaluate(el => el === document.activeElement));
   }

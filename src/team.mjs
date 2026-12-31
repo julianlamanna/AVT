@@ -7,7 +7,7 @@ function portrait(name, file) {
   return `<span class="team-portrait" aria-hidden="true">${initials}</span>`;
 }
 
-function teamMember({ name, role, photo, bio }, index) {
+function teamMember({ name, profileName = name, role, photo, bio }, index) {
   const id = 'perfil-' + index;
   const avatar = portrait(name, photo);
   return `<li>
@@ -30,7 +30,7 @@ function teamMember({ name, role, photo, bio }, index) {
             <div class="team-identity">
               ${avatar}
               <div>
-                <h2 id="${id}-nombre">${name}</h2>
+                <h2 id="${id}-nombre">${profileName}</h2>
                 <p class="team-role">${role}</p>
               </div>
             </div>
