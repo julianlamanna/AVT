@@ -45,7 +45,7 @@ En el flujo de producción de `main`, escribí `avt.org.ar` y marcá `solo_verif
 
 ### Renovar únicamente la caché de la cuenta
 
-Con autorización para vaciar las copias temporales de toda la cuenta, podés escribir `renovar-cache-avt.org.ar` en `confirmar`. Esta operación independiente valida el origen y la versión activa. Si las portadas sin parámetros están desactualizadas, solicita una renovación a NGINX. Después comprueba el dominio principal, www, contacto y la portada conservada de los otros alias. No reinstala archivos ni envía correo aunque se marque la opción de prueba.
+Con autorización para vaciar las copias temporales de toda la cuenta, podés escribir `renovar-cache-avt.org.ar` en `confirmar`. Esta operación independiente valida el origen y la versión activa. Compara las portadas del dominio principal y www y la sección `/nosotros/` con el paquete de producción. Solo solicita una renovación a NGINX si el origen coincide y alguna de esas URL sin parámetros devuelve contenido anterior. Después comprueba ambas portadas, Nosotros, Contacto y la portada conservada de los otros alias. No reinstala archivos ni envía correo aunque se marque la opción de prueba.
 
 ## Desarrollo en dev.avt.org.ar
 

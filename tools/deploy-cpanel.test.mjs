@@ -223,20 +223,32 @@ if (production) {
       }
       const snapshot = new Map(disk);
       let clears = 0;
+      let stalePath;
       const cached = async (url, options) => {
         if (url.pathname === '/execute/NginxCaching/clear_cache') {
           clears++;
+          stalePath = null;
           return Response.json({ status: 1 });
         }
-        if (!url.port && url.hostname === host && url.pathname === '/' && !url.search && !clears) return new Response(original);
+        if (!url.port && url.hostname === host && url.pathname === stalePath && !url.search) return new Response(original);
         return request(url, options);
       };
       const refresh = { ...env, AVT_CONFIRM: 'renovar-cache-avt.org.ar', AVT_PROD_CONTACT_EMAIL: undefined };
       await assert.rejects(deploy(null, { ...check, AVT_CONFIRM: refresh.AVT_CONFIRM }, cached, () => {}, policy), /solo lectura/);
       await assert.rejects(deploy(files, refresh, (url, options) => url.port ? cached(url, options) : new Response(original), () => {}, policy), /origen no coincide/);
+      const wrongTeam = (url, options) => url.pathname === '/nosotros/' && url.search ? new Response(original) : cached(url, options);
+      await assert.rejects(deploy(files, refresh, wrongTeam, () => {}, policy), /origen no coincide/);
+      const unavailable = (url, options) => url.pathname === '/nosotros/' && !url.search ? new Response('', { status: 503 }) : cached(url, options);
+      await assert.rejects(deploy(files, refresh, unavailable, () => {}, policy), /HTTP 503/);
       assert.equal(clears, 0);
-      for (let i = 0; i < 2; i++) await deploy(files, refresh, cached, () => {}, policy);
-      assert.equal(clears, 1);
+      for (const path of ['/', '/nosotros/']) {
+        stalePath = path;
+        const beforeRefresh = clears;
+        await deploy(files, refresh, cached, () => {}, policy);
+        assert.equal(clears, beforeRefresh + 1);
+        await deploy(files, refresh, cached, () => {}, policy);
+        assert.equal(clears, beforeRefresh + 1);
+      }
       assert.deepEqual(disk, snapshot);
     }
   });

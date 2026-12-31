@@ -280,29 +280,39 @@ export async function deploy(files, env, request = fetch, report = console.log, 
 
   if (refresh) {
     if (!isolated) throw new Error('La renovación requiere la configuración de alias verificada de AVT.');
-    const expected = files.get('index.html');
-    async function matches(hostname, versioned) {
-      const url = new URL('https://' + hostname + '/');
+    const targets = [[host, 'index.html'], ['www.' + host, 'index.html'], [host, 'nosotros/index.html']];
+    async function matches(hostname, name, versioned) {
+      const url = publicURL(name);
+      url.hostname = hostname;
       if (versioned) url.searchParams.set('v', randomUUID());
       const res = await request(url, { signal: AbortSignal.timeout(20000), redirect: hostname === host ? 'error' : 'manual' });
       if (hostname !== host && [301, 302, 307, 308].includes(res.status) &&
           /^https:\/\/avt\.org\.ar\/?(?:\?.*)?$/i.test(res.headers.get('location'))) return true;
-      if (res.status !== 200) throw new Error('La portada no respondió correctamente. HTTP ' + res.status);
-      return expected.equals(Buffer.from(await res.arrayBuffer()));
+      if (res.status !== 200) throw new Error('No se pudo revisar ' + url.pathname + '. HTTP ' + res.status);
+      return files.get(name).equals(Buffer.from(await res.arrayBuffer()));
     }
-    const www = 'www.' + host;
-    if (!await matches(host, true) || !await matches(www, true)) throw new Error('El origen no coincide con el paquete. No se modificó la caché.');
-    report('Origen verificado en el dominio principal y www.');
-    if (!await matches(host, false) || !await matches(www, false)) {
+    async function differences(versioned) {
+      const stale = [];
+      for (const [hostname, name] of targets) {
+        if (!await matches(hostname, name, versioned)) stale.push(hostname + publicURL(name).pathname);
+      }
+      return stale;
+    }
+    if ((await differences(true)).length) throw new Error('El origen no coincide con el paquete. No se modificó la caché.');
+    report('Origen verificado en ambas portadas y en Nosotros.');
+    const stale = await differences(false);
+    if (stale.length) {
+      report('Copias desactualizadas: ' + stale.join(', '));
       await api('NginxCaching/clear_cache', {});
       report('Caché de la cuenta renovada una vez sin modificar archivos.');
       if (request === fetch) await delay(2500);
     } else report('La caché ya está actualizada. No hizo falta renovarla.');
-    if (!await matches(host, false) || !await matches(www, false)) throw new Error('La portada sin parámetros sigue desactualizada.');
+    const remaining = await differences(false);
+    if (remaining.length) throw new Error('Sigue desactualizada la caché de ' + remaining.join(', '));
     await verify('contacto/index.html', false);
     const after = await api('Fileman/get_file_content', { dir: root, file: 'index.html' });
     if (after.content !== current.content) throw new Error('La portada de los alias cambió.');
-    report('Ambas portadas y contacto verificados sin parámetros. Portada anterior de los alias intacta.');
+    report('Ambas portadas, Nosotros y contacto verificados sin parámetros. Portada anterior de los alias intacta.');
     return;
   }
 
